@@ -47,7 +47,7 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 ## Keys (names only, values in `.env` on this PC)
 - `LINEAR_CLIENT_ID_MARKEYE`, `LINEAR_CLIENT_SECRET_MARKEYE`: OAuth app `Workspace Router` in Markeye, checked 2026-12-03 (acts as the app).
 - `LINEAR_CLIENT_ID_ESPECIA`, `LINEAR_CLIENT_SECRET_ESPECIA`: OAuth app `Workspace Router` in Especia, checked 2026-12-03 (acts as the app).
-- `LINEAR_KEY_MARKEYE`, `LINEAR_KEY_ESPECIA` (personal keys): no longer used by the router after PR 4. Operator may delete them in Linear and in `.env`.
+- `LINEAR_KEY_MARKEYE`, `LINEAR_KEY_ESPECIA` (personal keys): kept by operator decision 2026-12-03 for the agent only (read checks, setup work in Linear). The router never uses them; the registry rejects `api_key_env`. Never copy them to Render.
 - `RENDER_API_KEY`: checked 2026-12-03, works (Render workspace Markeye, team). For the agent only: never copied to a Render service env. The account already runs 6 other live services (outreach, alexreview, omnichy, whatsapp agent, codeverity); the router only creates and changes services named `router-*`, and asks the operator before any create, change or delete.
 - Test workspace: Especia (`especia`, `test: true`). Operator decision 2026-12-03: use Especia for tests, no separate sandbox workspace. Test mode limits still apply (max 5 issues, router-created test data is removed after each test with operator yes).
 
