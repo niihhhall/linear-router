@@ -95,6 +95,8 @@ export async function processNextJob(deps: WorkerDeps): Promise<JobResult | null
       ...fields,
       errorClass,
       errorName: err instanceof Error ? err.name : "unknown",
+      // Router error messages hold ids, slugs and step names only (tech rule 8).
+      message: err instanceof RouterError ? err.message.slice(0, 300) : null,
     });
     // R21: one alert per job that failed for good (the alert service throttles repeats).
     const payload = job.payload as { linkId?: unknown } | null;
