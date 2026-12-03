@@ -53,6 +53,7 @@ export function createMemoryStore(): StorePort {
   const publicJob = ({ seq: _seq, claimedAt: _claimed, ...job }: StoredJob): Job => copy(job);
 
   return {
+    async ping() {},
     async upsertWorkspace(workspace) {
       workspaces.set(workspace.slug, copy(workspace));
     },

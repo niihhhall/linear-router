@@ -187,6 +187,9 @@ export function createPostgresStore(url: string, options: PostgresStoreOptions =
   };
 
   return {
+    async ping() {
+      await sql`select 1`;
+    },
     async upsertWorkspace(w) {
       await guarded(
         () => sql`

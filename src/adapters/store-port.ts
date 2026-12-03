@@ -130,6 +130,9 @@ export interface EnqueueResult {
 }
 
 export interface StorePort {
+  /** Resolves when the store answers; rejects when it is down (`/healthz`). */
+  ping(): Promise<void>;
+
   upsertWorkspace(workspace: WorkspaceRecord): Promise<void>;
   getWorkspace(slug: string): Promise<WorkspaceRecord | null>;
 

@@ -50,6 +50,10 @@ export function storeContract(label: string, fresh: () => Promise<StorePort>): v
       await store.upsertWorkspace(ACME);
     });
 
+    it("answers a ping when it is up", async () => {
+      await expect(store.ping()).resolves.toBeUndefined();
+    });
+
     describe("workspaces", () => {
       it("stores, reads and updates a workspace", async () => {
         expect(await store.getWorkspace("acme")).toEqual(ACME);
