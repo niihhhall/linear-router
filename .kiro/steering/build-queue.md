@@ -34,12 +34,14 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 | 21 | T19 First real client | MARKEYE-192 | Last |
 
 ## Waiting on the operator
-1. Create a sandbox client workspace in Linear (free plan is fine) for tests. Needed by T03.
+1. Create a new, empty sandbox workspace in Linear (free plan is fine) for tests only, and put its key in `LINEAR_KEY_SANDBOX`. Needed by T03. (2026-12-03: the first sandbox key opened Especia, a real client, so it was renamed to `LINEAR_KEY_ESPECIA`.)
+2. Done 2026-12-03: `LINEAR_KEY_MARKEYE` checked, works.
 2. One Linear personal API key each for Markeye and the sandbox workspace, put in `.env` on this PC and later on Render. Never in chat.
 3. Admin access in each workspace (needed to create webhooks).
 4. Which review bot is installed on `niihhhall/linear-router`.
 5. Where alerts go (Slack channel or email).
-6. Client list (slug for each client) before Phase 4.
+6. Client list (slug for each client) before Phase 4. Known so far: `especia` (real client workspace, key `LINEAR_KEY_ESPECIA` checked 2026-12-03). Never use it for tests.
+8. Open: Markeye also has a team `Especia` (key `ESP`). Decide which hub project links to the Especia workspace before its first link.
 7. Optional: connect `niihhhall/linear-router` to Linear (Markeye, Settings, Integrations, GitHub) so PRs link to issues.
 
 ## Housekeeping
