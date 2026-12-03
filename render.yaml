@@ -1,0 +1,58 @@
+# Render blueprint for the Linear Workspace Router (T09). The services were created through the Render
+# API on 2026-12-03 with these exact settings; this file is the record and can recreate them.
+# Secret values are never in this file: they are set on Render only (sync: false).
+databases:
+  - name: router-db
+    region: singapore
+    plan: basic-256mb
+    diskSizeGB: 1
+    databaseName: router
+    user: router
+    postgresMajorVersion: "17"
+
+services:
+  - type: web
+    name: router-web
+    runtime: node
+    region: singapore
+    plan: starter
+    repo: https://github.com/niihhhall/linear-router
+    branch: main
+    autoDeploy: true
+    buildCommand: corepack enable && pnpm install --frozen-lockfile
+    preDeployCommand: pnpm db:migrate
+    startCommand: pnpm start:web
+    healthCheckPath: /healthz
+    envVars: &routerEnv
+      - key: NODE_VERSION
+        value: "22"
+      - key: ROUTER_TEST_MODE
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: router-db
+          property: connectionString
+      - key: LINEAR_CLIENT_ID_MARKEYE
+        sync: false
+      - key: LINEAR_CLIENT_SECRET_MARKEYE
+        sync: false
+      - key: LINEAR_WEBHOOK_SECRET_MARKEYE
+        sync: false
+      - key: LINEAR_CLIENT_ID_ESPECIA
+        sync: false
+      - key: LINEAR_CLIENT_SECRET_ESPECIA
+        sync: false
+      - key: LINEAR_WEBHOOK_SECRET_ESPECIA
+        sync: false
+
+  - type: worker
+    name: router-worker
+    runtime: node
+    region: singapore
+    plan: starter
+    repo: https://github.com/niihhhall/linear-router
+    branch: main
+    autoDeploy: true
+    buildCommand: corepack enable && pnpm install --frozen-lockfile
+    startCommand: pnpm start:worker
+    envVars: *routerEnv
