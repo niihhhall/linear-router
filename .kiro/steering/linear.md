@@ -20,11 +20,11 @@ inclusion: always
 - New work found: new issue with label `discovered`, and tell the operator. No other issue is created or canceled without the operator.
 
 ## Branches and PRs
-- Branch: `<team>-<n>-<task-slug>`, copied from the issue. Never name a branch after an issue that does not exist yet.
-- PR title: `<TEAM>-<n> T07: <title>`. Description ends with `Fixes <TEAM>-<n>` or `Refs <TEAM>-<n>`.
-- Code (src, tests, scripts, db, config, CI, package files, render.yaml): branch and PR. Docs only (.md, .kiro/steering, docs/): commit and push to main.
+- Branches: not used for this repo since 2026-12-03 (see above). If the operator asks for a PR again, the branch is `<team>-<n>-<task-slug>`, copied from the issue.
+- Linear link: the commit message starts with the issue id, and the Linear issue gets a comment with the commit sha and the test command.
+- Operator rule for this repo (2026-12-03): no PRs. Code and docs are committed and pushed straight to `main`, in small commits named `<TEAM>-<n> T07: <what>`. Before every code push: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm check:dashes`, `pnpm codemap:check`, `pnpm check:env` all pass, plus `pnpm test:live` when Linear calls changed. After the push: wait for CI on `main`; a red CI is fixed at once with a failing test first.
+- PRs 1 to 5 (T01 to T04 and MARKEYE-197) went through PRs before this rule.
 
-## Review loop
-- Reviewer bot: follow the operator's latest word. Default for this repo: CodeRabbit (OPEN: operator to confirm which bot is installed).
-- Each round: wait for CI and the bot on the current head, read every finding, fix real ones with a failing test first, reply with evidence to the rest, push, re-request. Stop when clean or after 4 rounds, then report.
-- Merge only when the operator says so.
+## Review
+- No bot review while there are no PRs. CodeRabbit never answered on PRs 1 to 5.
+- The agent reviews its own diff before each push (tests first, no secrets, no dashes, layer rules).
