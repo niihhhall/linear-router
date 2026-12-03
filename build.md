@@ -5,7 +5,7 @@ Last updated: 2026-12-03.
 ## Where we are
 | Phase | Tasks | State |
 |---|---|---|
-| 1. One-way sync, Markeye to one test client, on Render | T01 to T10, MARKEYE-197 | Code complete (T01 to T08, MARKEYE-197). T09 Render deploy in progress. T10 first real test next |
+| 1. One-way sync, Markeye to one test client, on Render | T01 to T10, MARKEYE-197 | Code complete (T01 to T08, MARKEYE-197). T09 Render deploy done, live with test mode on. T10 first real test next |
 | 2. Two-way sync | T11, T12, T22, T23 | Next after T10 |
 | 3. MCP router for Kiro | T13 to T15 | Later |
 | 4. Hardening and real clients | T16 to T21, T19 last | Later |
@@ -30,7 +30,6 @@ Last updated: 2026-12-03.
 6. From Phase 2, client changes come back to Markeye. From Phase 3, Kiro works in any workspace through one MCP tool.
 
 ## What is left
-- T09 Render deploy: `render.yaml`, `router-web`, `router-worker`, `router-db`, env vars, migrations, health check, webhooks in Markeye and Especia.
 - T10 first real test in Especia: exact plan first, max 5 issues, operator yes, test data removed after.
 - Phase 2 (T11, T12, T22, T23): sync back, project details and milestones, documents, cycles. Decide first how test mode may write to the hub (see build-queue Housekeeping).
 - Phase 3 (T13 to T15): MCP router for Kiro, local and hosted.
@@ -45,7 +44,8 @@ Last updated: 2026-12-03.
 - Postgres: the store contract (25 tests) runs on a throwaway Postgres 17 in CI on every push; `pnpm db:migrate` runs there too.
 - Live, read-only (`pnpm test:live`, dev PC, needs `.env`): both workspaces act as `Workspace Router`; teams, team context, issue and comment lookups work. Last run 2026-12-03.
 - Read-only dry run: `Especia Build Updates` with `Especia - Build Updates`, team ESP, 0 issues on each side.
-- Not tested yet: a real webhook from Linear (needs T09), a real write to Linear (T10), two-way sync (Phase 2), MCP (Phase 3).
+- Render (T09, 2026-12-03): health ok with 2 workspaces; a wrong signature gets 401; a signed synthetic webhook is queued and the worker skips it as `not_linked`.
+- Not tested yet: a delivery sent by Linear itself and a real write to Linear (both T10), two-way sync (Phase 2), MCP (Phase 3).
 
 ## Known limits
 - A crash between creating an issue in Linear and saving its match can make a duplicate on retry.
@@ -58,4 +58,4 @@ Last updated: 2026-12-03.
 - A "pause link" switch per client.
 
 ## Hosting
-Render (Pro plan). Services: `router-web` (web), `router-worker` (worker), `router-db` (Postgres); `router-reconcile` (cron) comes with T16. Runbook: `docs/render.md`.
+Render (Pro plan). Services: `router-web` (web), `router-worker` (worker), `router-db` (Postgres), live since 2026-12-03 at `https://router-web-f0f7.onrender.com`; `router-reconcile` (cron) comes with T16. Runbook with ids and webhooks: `docs/render.md`.

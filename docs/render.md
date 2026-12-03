@@ -1,27 +1,46 @@
 # Runbook: Render
 
-Status: T09 in progress (2026-12-03). Plans: web and worker 0.5 CPU 512 MB (7 USD per month each), Postgres 0.1 CPU 256 MB with 1 GB (about 6.30 USD per month).
+Status: live since 2026-12-03 (T09). Region: singapore. Test mode is on (`ROUTER_TEST_MODE=1`).
+Plans: web and worker `starter` (0.5 CPU, 512 MB, 7 USD per month each), Postgres `basic_256mb` with 1 GB (about 6.30 USD per month).
 
 ## Services
-| Name | Type | Start command | Notes |
-|---|---|---|---|
-| `router-web` | Web service | `pnpm start:web` | Public URL gets the Linear webhooks |
-| `router-worker` | Background worker | `pnpm start:worker` | Runs jobs: copies hub issues to client projects, label trigger; retries after 1, 5 and 15 minutes |
-| `router-reconcile` | Cron job, every 15 min | `pnpm start:reconcile` | Phase 4 |
-| `router-db` | Postgres | none | Holds links, jobs and sync log |
+| Name | Render id | Type | Start command | Notes |
+|---|---|---|---|---|
+| `router-web` | `srv-dc8p1m5g1s2s73alkfhg` | Web service | `pnpm start:web` | URL `https://router-web-f0f7.onrender.com`. Pre-deploy: `pnpm db:migrate`. Health: `/healthz` |
+| `router-worker` | `srv-dc8p1n29lscs738tqptg` | Background worker | `pnpm start:worker` | Runs jobs; retries after 1, 5 and 15 minutes |
+| `router-db` | `dpg-dc8p17ifngtc739n3dgg-a` | Postgres | none | Links, jobs, sync log |
+| `router-reconcile` | not created | Cron job, every 15 min | `pnpm start:reconcile` | Phase 4 (T16) |
 
-All are defined in `render.yaml` (Blueprint). Deploy from the `main` branch.
+Build command on both services: `corepack enable && pnpm install --frozen-lockfile`. Branch `main`, auto deploy on push.
+All are described in `render.yaml`. The services were created through the Render API, not as a Blueprint sync; keep `render.yaml` in step with the dashboard by hand.
+The same Render account runs other live services (outreach, alexreview, omnichy, whatsapp agent, codeverity). Only touch services named `router-*`.
 
-## Env vars (names only, set in the Render dashboard)
-- `DATABASE_URL` (from `router-db`)
-- `ROUTER_TEST_MODE` (set `1` until go-live)
-- `MCP_BEARER_TOKEN` (Phase 3)
-- `ALERT_WEBHOOK_URL` (Phase 4)
-- Per workspace: `LINEAR_CLIENT_ID_<SLUG>`, `LINEAR_CLIENT_SECRET_<SLUG>`, `LINEAR_WEBHOOK_SECRET_<SLUG>`
+## Env vars (names only, values in the Render dashboard and in `.env` on the dev PC)
+- `NODE_VERSION=22`
+- `DATABASE_URL` (internal URL of `router-db`; the dev PC `.env` holds the external URL)
+- `ROUTER_TEST_MODE` (`1` until go-live)
+- Per workspace: `LINEAR_CLIENT_ID_<SLUG>`, `LINEAR_CLIENT_SECRET_<SLUG>`, `LINEAR_WEBHOOK_SECRET_<SLUG>` (set for `MARKEYE` and `ESPECIA` on both services)
+- Later: `MCP_BEARER_TOKEN` (Phase 3), `ALERT_WEBHOOK_URL` (Phase 4)
+- Never on Render: `LINEAR_KEY_<SLUG>` (personal keys) and `RENDER_API_KEY`.
 
 ## Webhook per workspace
-In each Linear workspace: Settings, API, Webhooks, new webhook. URL: `https://<router-web URL>/webhooks/linear/<slug>`. Events: Issues, Comments, Projects, Project updates, Labels. Copy the signing secret into `LINEAR_WEBHOOK_SECRET_<SLUG>` on Render.
+| Workspace | Linear webhook id | URL | Resources |
+|---|---|---|---|
+| markeye | `a2c674f9-4cf9-4e06-970e-b28bbc384353` | `https://router-web-f0f7.onrender.com/webhooks/linear/markeye` | Issue, Comment, Project |
+| especia | `c4f104ef-ca82-4aff-ae69-0813f57b1ed5` | `https://router-web-f0f7.onrender.com/webhooks/linear/especia` | Issue, Comment, Project |
+
+Created on 2026-12-03 with the `webhookCreate` mutation and the personal admin key (`allPublicTeams: true`, label `Workspace Router`). The signing secret of each webhook is in `LINEAR_WEBHOOK_SECRET_<SLUG>`.
+Private teams are not covered by `allPublicTeams`; a private team needs its own webhook.
+New client: create the same webhook in the client workspace (Settings, API, Webhooks, or the mutation), then set its secret on both services.
 
 ## Check it is live
-- Open `https://<router-web URL>/healthz`. It must say ok for the database and the registry.
-- In the Render worker logs, a test change must show `step=write result=ok`.
+- `https://router-web-f0f7.onrender.com/healthz` must return `{"ok":true,"store":"ok","workspaces":2}`.
+- Worker logs at start: `bootstrap.workspace_recorded` for each workspace, then `worker.started` with `testMode: true`.
+- Web logs on a webhook: `intake.queued` (good) or `intake.rejected` with an error class.
+- Worker logs per job: `job.finished` with a status and outcome (for example `skipped` and `not_linked`).
+
+## Checked on 2026-12-03
+- First deploys of commit `fdc982b` live on both services; migration ran in pre-deploy.
+- Health check returned ok with 2 workspaces.
+- A synthetic webhook with a wrong signature got HTTP 401 (`SignatureError`); a correctly signed one got HTTP 200, was queued and the worker skipped it as `not_linked`. No Linear write.
+- Not yet seen: a delivery sent by Linear itself. The first real change in a watched team (T10) will show it.
