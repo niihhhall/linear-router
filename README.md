@@ -15,7 +15,7 @@ Today every Linear workspace is handled by hand. You switch workspaces and type 
 7. Kiro gets one tool that can work in any of your workspaces.
 
 ## Status
-Phase 1 code is built and tested: linking, issue copy and comment copy, with test mode and write limits. The Render deploy (T09) and the first real test in the Especia workspace (T10) come next, then Phase 2 (changes from the client come back to Markeye). See `build.md`.
+Phase 1 is done (2026-12-03). The router runs on Render. In a real test, issues and comments from Markeye showed up in the Especia workspace within about 2 seconds, and anything marked internal stayed in Markeye. Test mode is still on. Next is Phase 2: changes made in the client workspace come back to Markeye. See `build.md`.
 
 ## How you use it today
 - `pnpm router:link preview --dry-run --hub "<Markeye project>" --client <client> [--client-project "<client project>"]` shows what would be linked and copied. It writes nothing.

@@ -5,8 +5,8 @@ Last updated: 2026-12-03.
 ## Where we are
 | Phase | Tasks | State |
 |---|---|---|
-| 1. One-way sync, Markeye to one test client, on Render | T01 to T10, MARKEYE-197 | Code complete (T01 to T08, MARKEYE-197). T09 Render deploy done, live with test mode on. T10 first real test next |
-| 2. Two-way sync | T11, T12, T22, T23 | Next after T10 |
+| 1. One-way sync, Markeye to one test client, on Render | T01 to T10, MARKEYE-197 | DONE 2026-12-03. Live on Render with test mode on; first real test in Especia passed |
+| 2. Two-way sync | T11, T12, T22, T23 | Next |
 | 3. MCP router for Kiro | T13 to T15 | Later |
 | 4. Hardening and real clients | T16 to T21, T19 last | Later |
 
@@ -30,7 +30,6 @@ Last updated: 2026-12-03.
 6. From Phase 2, client changes come back to Markeye. From Phase 3, Kiro works in any workspace through one MCP tool.
 
 ## What is left
-- T10 first real test in Especia: exact plan first, max 5 issues, operator yes, test data removed after.
 - Phase 2 (T11, T12, T22, T23): sync back, project details and milestones, documents, cycles. Decide first how test mode may write to the hub (see build-queue Housekeeping).
 - Phase 3 (T13 to T15): MCP router for Kiro, local and hosted.
 - Phase 4 (T16 to T18, T20, T21, then T19): catch-up job, alerts, add-client command, client GitHub copy and commit links, first real client.
@@ -51,6 +50,7 @@ Last updated: 2026-12-03.
   - C (`ESP-2`, label `internal`) was never copied.
   - B marked `internal` later: the copy went to Canceled with a router note. Nothing was deleted.
   - Changes the router made in Especia came back as webhooks and were skipped (`client_side_later`, Phase 2 work); no loop.
+  - Cleanup with operator yes: deleting A in Markeye made the router cancel its copy with a note, not delete it (no-delete rule, real run). Then all test items and both `Router Test` projects went to the Linear trash (30 days). No router errors. The link row `23165614` stays in the database pointing at the trashed projects (no unlink command until T14).
 - Not tested yet: two-way sync (Phase 2), MCP (Phase 3).
 
 ## Known limits
