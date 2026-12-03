@@ -17,7 +17,7 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 | 4 | T04 Database | MARKEYE-177 | |
 | 5 | T05 Webhook intake | MARKEYE-178 | |
 | 6 | T06 Link | MARKEYE-179 | |
-| 6a | Router identity for the echo guard | MARKEYE-197 | DISCOVERED 2026-12-03 in T03 live check: both keys act as the operator, so the actor echo guard would skip his own changes. Operator to choose: OAuth app with actor=app (recommended), bot user, or hash only. Blocks T07 |
+| 6a | Router identity for the echo guard | MARKEYE-197 | DISCOVERED 2026-12-03 in T03 live check: both keys act as the operator, so the actor echo guard would skip his own changes. DECIDED 2026-12-03: option 1, one Linear OAuth app `Workspace Router` per workspace, client credentials token (app actor, 30 days, no refresh). Waits on operator to create the apps and fill `LINEAR_CLIENT_ID_<SLUG>` and `LINEAR_CLIENT_SECRET_<SLUG>` in `.env`. Then a code PR. Blocks T07 |
 | 7 | T07 Issue sync out | MARKEYE-180 | Blocked by MARKEYE-197 |
 | 8 | T08 Comment sync out and privacy | MARKEYE-181 | |
 | 9 | T09 Render deploy | MARKEYE-182 | Needs Render access |

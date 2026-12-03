@@ -28,6 +28,9 @@ Every action: `run(job: Job, ctx: Ctx) -> StepResult { ok, writes, skipped?, err
 | reconcile | `src/workers/reconcile.ts` | R20 |
 | alert | `src/actions/alert.ts` | R21 |
 
+## Router identity (MARKEYE-197, decided 2026-12-03)
+The router acts as a Linear OAuth app named `Workspace Router` in each workspace, not as the operator. It gets an app actor token with `grant_type=client_credentials` (`POST https://api.linear.app/oauth/token`, scope `read,write`, valid 30 days, no refresh token) and asks for a new one before expiry or after a 401. Writes show as the app, so the echo guard (R13) can tell router writes from the operator's. Env per workspace: `LINEAR_CLIENT_ID_<SLUG>`, `LINEAR_CLIENT_SECRET_<SLUG>`. One scope set everywhere: another scope set revokes the app's other tokens in that workspace. The personal API keys stay for the live checks until the switch is done.
+
 ## Adapters
 | Interface | Default service | Fallback |
 |---|---|---|
