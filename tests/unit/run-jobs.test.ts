@@ -195,21 +195,25 @@ describe("worker (T07)", () => {
     expect(linear.writes).toEqual([]);
   });
 
-  it("skips client side webhooks until two way sync (T11)", async () => {
+  it("sends a client issue webhook of a linked client project to sync back (T11)", async () => {
     await webhook("w8", "acme", "Issue", "update", {
       data: { id: "client-i1", projectId: "client-p1" },
     });
     expect(await processNextJob(deps)).toMatchObject({
       status: "skipped",
-      outcome: "client_side_later",
+      outcome: "skipped_no_mirror",
     });
+    await webhook("w8b", "acme", "Issue", "update", {
+      data: { id: "client-i2", projectId: "client-other" },
+    });
+    expect(await processNextJob(deps)).toMatchObject({ status: "skipped", outcome: "not_linked" });
   });
 
   describe("handler registry (Wave 1)", () => {
     const calls: { type: string; side: string; dataId: string }[] = [];
     const clientIssue: WebhookHandlerSpec = {
       kind: "webhook",
-      type: "Issue",
+      type: "Reaction",
       side: "client",
       handle: async ({ payload, side, job }) => {
         calls.push({ type: job.type, side, dataId: payload.data.id });
@@ -222,16 +226,16 @@ describe("worker (T07)", () => {
     });
 
     it("runs a registered client handler with the parsed payload", async () => {
-      await webhook("r1", "acme", "Issue", "update", {
+      await webhook("r1", "acme", "Reaction", "update", {
         actor: { id: "user-client" },
         data: { id: "client-i1", projectId: "client-p1" },
       });
       expect(await processNextJob(deps)).toMatchObject({ status: "done", outcome: "client_test" });
-      expect(calls).toEqual([{ type: "Issue", side: "client", dataId: "client-i1" }]);
+      expect(calls).toEqual([{ type: "Reaction", side: "client", dataId: "client-i1" }]);
     });
 
     it("skips a client webhook made by the router's app user there (echo guard)", async () => {
-      await webhook("r2", "acme", "Issue", "update", {
+      await webhook("r2", "acme", "Reaction", "update", {
         actor: { id: "app-acme" },
         data: { id: "client-i1" },
       });
@@ -240,7 +244,7 @@ describe("worker (T07)", () => {
     });
 
     it("keeps unregistered types skipped as before", async () => {
-      await webhook("r3", "acme", "Document", "update", { data: { id: "d1" } });
+      await webhook("r3", "acme", "Attachment", "update", { data: { id: "d1" } });
       expect(await processNextJob(deps)).toMatchObject({ outcome: "client_side_later" });
       await webhook("r4", "markeye", "Cycle", "update", { data: { id: "c1" } });
       expect(await processNextJob(deps)).toMatchObject({ outcome: "not_handled" });

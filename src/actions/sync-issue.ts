@@ -1,22 +1,43 @@
 /**
- * Copy one hub issue into its linked client project (R8), or close the mirror (R10, R11).
+ * Issue sync both ways (R8, R10 to R14).
  *
- * Shared issues are created or updated with the field mapping; an unchanged issue (same hash) is
- * never written again. An internal, deleted, archived or moved out issue closes its mirror: state
- * Canceled plus one router comment. Nothing is ever deleted. Test mode and the write caps are
- * checked before the first write (R18, R19). Every write goes to the sync log.
+ * Out (`syncIssueOut`): a hub issue is copied into its linked client project, or its mirror is
+ * closed (Canceled plus one router comment) when it is internal, deleted, archived or moved out.
+ * Back (`syncIssueBack`, T11): a client change to a mirrored issue goes to the hub issue; a client
+ * delete, archive or move out closes the hub issue the same way. Nothing is ever deleted.
+ *
+ * Both ways share one core: title, description, priority, estimate, due date and state are two way
+ * fields decided per field against the last synced snapshot of each side (newest `updatedAt` wins,
+ * conflicts go to the sync log). Labels, assignee and parent are hub owned and go out only. Test
+ * mode, the hub `Router Test` rule and the write caps are checked before the first write.
  */
 
-import type { LinearPorts } from "../adapters/linear-port.js";
+import type { IssueUpdateInput, LinearPort, LinearPorts } from "../adapters/linear-port.js";
 import type { LogPort } from "../adapters/log-port.js";
-import type { EntityMapping, StorePort } from "../adapters/store-port.js";
+import type { EntityMapping, Link, StorePort } from "../adapters/store-port.js";
 import { matchesLastWrite } from "../domain/echo.js";
-import { GuardrailError } from "../domain/errors.js";
+import { GuardrailError, MappingError } from "../domain/errors.js";
 import type { Guardrails } from "../domain/guardrails.js";
 import { hasLabel } from "../domain/link-plan.js";
-import { cancelStateId, type HubIssue, mapIssue } from "../domain/mapping.js";
+import {
+  type ClientContext,
+  cancelStateId,
+  type HubIssue,
+  type MappedIssue,
+  mapIssue,
+  pickState,
+} from "../domain/mapping.js";
 import type { Registry } from "../domain/registry.js";
 import { assertNoDashes, cleanDashes } from "../domain/text.js";
+import {
+  type IssueFields,
+  type IssueSnapshot,
+  issueFields,
+  parseSnapshot,
+  planIssueSync,
+  TWO_WAY_FIELDS,
+  type TwoWayField,
+} from "../domain/two-way.js";
 import { checkWriteCaps } from "./caps.js";
 
 export interface SyncDeps {
@@ -35,11 +56,19 @@ export interface SyncIssueInput {
   jobId?: string;
 }
 
+export interface SyncIssueBackInput {
+  linkId: string;
+  clientIssueId: string;
+  jobId?: string;
+}
+
 export type SyncOutcome =
   | "created"
   | "updated"
+  | "updated_hub"
   | "unchanged"
   | "canceled"
+  | "closed_hub"
   | "skipped_internal"
   | "skipped_no_mirror"
   | "skipped_not_linked";
@@ -52,6 +81,8 @@ export interface SyncResult {
 
 /** Hash stored for a closed mirror, so it is closed once and opened again when shared again. */
 export const CANCELED_HASH = "canceled";
+/** Hash stored when the client removed its copy and the hub issue was closed (T11). */
+export const HUB_CLOSED_HASH = "hub-closed";
 
 function routerNote(text: string): string {
   const clean = cleanDashes(text);
@@ -65,50 +96,91 @@ const NOTE_REMOVED = routerNote(
 const NOTE_PRIVATE = routerNote(
   "Workspace Router: this issue is no longer shared with this workspace, so it is closed here.",
 );
+const noteClientRemoved = (clientSlug: string) =>
+  routerNote(
+    `Workspace Router: the client workspace "${clientSlug}" removed its copy of this issue, so it is closed here.`,
+  );
+
+interface Ctx {
+  deps: SyncDeps;
+  link: Link & { clientProjectId: string };
+  hubPort: LinearPort;
+  clientPort: LinearPort;
+  jobId: string | null;
+  now: () => Date;
+}
+
+function makeCtx(link: Link, deps: SyncDeps, jobId: string | undefined): Ctx | null {
+  if (link.status !== "active" || link.clientProjectId === null) return null;
+  return {
+    deps,
+    link: { ...link, clientProjectId: link.clientProjectId },
+    hubPort: deps.ports.forWorkspace(deps.registry.hub().slug),
+    clientPort: deps.ports.forWorkspace(link.clientSlug),
+    jobId: jobId ?? null,
+    now: deps.now ?? (() => new Date()),
+  };
+}
+
+const logWrite = (c: Ctx, step: string) =>
+  c.deps.store.appendLog({ jobId: c.jobId, linkId: c.link.id, step, result: "ok" });
+
+const checkCaps = (c: Ctx, planned: number) =>
+  checkWriteCaps(c.deps.store, c.deps.guardrails, c.link.clientSlug, planned, c.now());
+
+/** Test mode hub rule (R19): a hub write must land in the hub project `Router Test`. */
+async function assertHubWrite(c: Ctx): Promise<void> {
+  const hubSlug = c.deps.registry.hub().slug;
+  if (!c.deps.registry.isTestMode()) return;
+  const project = await c.hubPort.getProject(c.link.hubProjectId);
+  c.deps.registry.assertWriteAllowed(hubSlug, { hubProjectName: project?.name ?? null });
+}
+
+const isShared = (c: Ctx, i: HubIssue | null): i is HubIssue =>
+  i !== null && !i.trashed && i.archivedAt === null && i.projectId === c.link.hubProjectId;
+
+const stateOf = (ctx: ClientContext, stateId: string): { name: string; type: string } => {
+  const s = ctx.states.find((x) => x.id === stateId);
+  if (!s) throw new MappingError("a picked state is not in the team");
+  return { name: s.name, type: s.type };
+};
 
 export async function syncIssueOut(input: SyncIssueInput, deps: SyncDeps): Promise<SyncResult> {
-  const { registry, ports, store, guardrails, log } = deps;
-  const now = deps.now ?? (() => new Date());
-
-  const link = await store.getLink(input.linkId);
+  const link = await deps.store.getLink(input.linkId);
   if (!link) throw new GuardrailError(`link ${input.linkId} does not exist`);
-  if (link.status !== "active" || link.clientProjectId === null) {
-    return { outcome: "skipped_not_linked", writes: 0 };
-  }
+  const c = makeCtx(link, deps, input.jobId);
+  if (!c) return { outcome: "skipped_not_linked", writes: 0 };
+  const { registry, store, guardrails, log } = deps;
   registry.assertWriteAllowed(link.clientSlug); // test mode before any read or write (R19)
 
-  const hubPort = ports.forWorkspace(registry.hub().slug);
-  const clientPort = ports.forWorkspace(link.clientSlug);
-  const issue = await hubPort.getIssue(input.hubIssueId);
+  const issue = await c.hubPort.getIssue(input.hubIssueId);
   const mapping = await store.findMappingByHubId(link.id, "issue", input.hubIssueId);
-
   const fields = { linkId: link.id, hubIssueId: input.hubIssueId, client: link.clientSlug };
-  const logWrite = (step: string) =>
-    store.appendLog({ jobId: input.jobId ?? null, linkId: link.id, step, result: "ok" });
-
-  const checkCaps = (planned: number) =>
-    checkWriteCaps(store, guardrails, link.clientSlug, planned, now());
-
-  const shared = (i: HubIssue | null): i is HubIssue =>
-    i !== null && !i.trashed && i.archivedAt === null && i.projectId === link.hubProjectId;
   const internal = issue !== null && hasLabel(issue.labelNames, guardrails.internalLabel);
 
-  if (!shared(issue) || internal) {
+  if (!isShared(c, issue) || internal) {
     if (!mapping) {
       return { outcome: internal ? "skipped_internal" : "skipped_no_mirror", writes: 0 };
     }
-    if (mapping.lastHash === CANCELED_HASH) return { outcome: "unchanged", writes: 0 };
-    const ctx = await clientPort.getTeamContext(link.clientTeamId);
+    if (mapping.lastHash === CANCELED_HASH || mapping.lastHash === HUB_CLOSED_HASH) {
+      return { outcome: "unchanged", writes: 0 };
+    }
+    const ctx = await c.clientPort.getTeamContext(link.clientTeamId);
     const stateId = cancelStateId(ctx);
-    await checkCaps(2);
-    await clientPort.updateIssue(mapping.clientId, { stateId });
-    await logWrite("write.issue.cancel");
-    await clientPort.createComment({
+    await checkCaps(c, 2);
+    await c.clientPort.updateIssue(mapping.clientId, { stateId });
+    await logWrite(c, "write.issue.cancel");
+    await c.clientPort.createComment({
       issueId: mapping.clientId,
       body: internal ? NOTE_PRIVATE : NOTE_REMOVED,
     });
-    await logWrite("write.comment.create");
-    await saveMirror(store, mapping, CANCELED_HASH, now());
+    await logWrite(c, "write.comment.create");
+    await store.saveMapping({
+      ...mapping,
+      lastHash: CANCELED_HASH,
+      lastWrittenAt: c.now(),
+      lastWrittenSide: "client",
+    });
     log.info("sync.issue", {
       ...fields,
       clientIssueId: mapping.clientId,
@@ -118,76 +190,297 @@ export async function syncIssueOut(input: SyncIssueInput, deps: SyncDeps): Promi
     return { outcome: "canceled", writes: 2, clientIssueId: mapping.clientId };
   }
 
-  const ctx = await clientPort.getTeamContext(link.clientTeamId);
-  const parentClientId = issue.parentId
-    ? ((await store.findMappingByHubId(link.id, "issue", issue.parentId))?.clientId ?? null)
-    : null;
-  const mapped = mapIssue(issue, ctx, { internalLabel: guardrails.internalLabel, parentClientId });
+  // The client removed its copy and the hub issue was closed: never send it out again.
+  if (mapping?.lastHash === HUB_CLOSED_HASH) {
+    return { outcome: "unchanged", writes: 0, clientIssueId: mapping.clientId };
+  }
 
+  const ctx = await c.clientPort.getTeamContext(link.clientTeamId);
+  const mapped = await mapFor(c, issue, ctx);
   if (mapping && matchesLastWrite(mapping, "client", mapped.hash)) {
     return { outcome: "unchanged", writes: 0, clientIssueId: mapping.clientId };
   }
 
-  if (!mapping && registry.isTestMode()) {
-    const mirrored = await store.countMappings(link.id, "issue");
-    if (mirrored >= guardrails.testMaxIssuesPerRun) {
-      throw new GuardrailError(
-        `a test run allows ${guardrails.testMaxIssuesPerRun} issues per link; this link has ${mirrored} (R19)`,
-      );
+  if (!mapping) {
+    if (registry.isTestMode()) {
+      const mirrored = await store.countMappings(link.id, "issue");
+      if (mirrored >= guardrails.testMaxIssuesPerRun) {
+        throw new GuardrailError(
+          `a test run allows ${guardrails.testMaxIssuesPerRun} issues per link; this link has ${mirrored} (R19)`,
+        );
+      }
     }
-  }
-  await checkCaps(mapped.missingLabels.length + 1);
-
-  const labelIds = [...mapped.write.labelIds];
-  for (const name of mapped.missingLabels) {
-    const label = await clientPort.createIssueLabel({ teamId: link.clientTeamId, name });
-    labelIds.push(label.id);
-    await logWrite("write.label.create");
-  }
-  const write = { ...mapped.write, labelIds };
-
-  let clientIssueId: string;
-  let outcome: SyncOutcome;
-  if (mapping) {
-    await clientPort.updateIssue(mapping.clientId, write);
-    await logWrite("write.issue.update");
-    clientIssueId = mapping.clientId;
-    outcome = "updated";
-  } else {
-    const created = await clientPort.createIssue({
-      ...write,
+    await checkCaps(c, mapped.missingLabels.length + 1);
+    const labelIds = await createMissingLabels(c, mapped);
+    const created = await c.clientPort.createIssue({
+      ...mapped.write,
+      labelIds,
       teamId: link.clientTeamId,
-      projectId: link.clientProjectId,
+      projectId: c.link.clientProjectId,
     });
-    await logWrite("write.issue.create");
-    clientIssueId = created.id;
-    outcome = "created";
+    await logWrite(c, "write.issue.create");
+    await store.saveMapping({
+      linkId: link.id,
+      entity: "issue",
+      hubId: issue.id,
+      clientId: created.id,
+      lastHash: mapped.hash,
+      lastWrittenAt: c.now(),
+      lastWrittenSide: "client",
+      lastFields: snapshotOf(issueFields(issue), writtenClientFields(issue, mapped, ctx, null)),
+    });
+    const writes = mapped.missingLabels.length + 1;
+    log.info("sync.issue", { ...fields, clientIssueId: created.id, outcome: "created", writes });
+    return { outcome: "created", writes, clientIssueId: created.id };
   }
 
-  await store.saveMapping({
-    linkId: link.id,
-    entity: "issue",
-    hubId: issue.id,
-    clientId: clientIssueId,
-    lastHash: mapped.hash,
-    lastWrittenAt: now(),
-    lastWrittenSide: "client",
-  });
-  const writes = mapped.missingLabels.length + 1;
-  log.info("sync.issue", { ...fields, clientIssueId, outcome, writes });
-  return { outcome, writes, clientIssueId };
+  const clientIssue = await c.clientPort.getIssue(mapping.clientId);
+  return reconcile(c, mapping, issue, clientIssue, ctx, mapped, "hub");
 }
 
-async function saveMirror(
-  store: StorePort,
+/** A client change to a mirrored issue (T11, R12). */
+export async function syncIssueBack(
+  input: SyncIssueBackInput,
+  deps: SyncDeps,
+): Promise<SyncResult> {
+  const link = await deps.store.getLink(input.linkId);
+  if (!link) throw new GuardrailError(`link ${input.linkId} does not exist`);
+  const c = makeCtx(link, deps, input.jobId);
+  if (!c) return { outcome: "skipped_not_linked", writes: 0 };
+  const { store, guardrails, log } = deps;
+
+  const mapping = await store.findMappingByClientId(link.id, "issue", input.clientIssueId);
+  if (!mapping) return { outcome: "skipped_no_mirror", writes: 0 };
+  if (mapping.lastHash === CANCELED_HASH || mapping.lastHash === HUB_CLOSED_HASH) {
+    return { outcome: "unchanged", writes: 0, clientIssueId: mapping.clientId };
+  }
+  const hubIssue = await c.hubPort.getIssue(mapping.hubId);
+  if (!isShared(c, hubIssue) || hasLabel(hubIssue.labelNames, guardrails.internalLabel)) {
+    // The hub side closes the mirror on its own webhook; nothing goes back from a closed share.
+    return { outcome: "skipped_no_mirror", writes: 0, clientIssueId: mapping.clientId };
+  }
+
+  const clientIssue = await c.clientPort.getIssue(input.clientIssueId);
+  const removed =
+    clientIssue === null ||
+    clientIssue.trashed ||
+    clientIssue.archivedAt !== null ||
+    clientIssue.projectId !== c.link.clientProjectId;
+  if (removed) {
+    const hubCtx = await c.hubPort.getTeamContext(requireTeam(hubIssue));
+    const stateId = cancelStateId(hubCtx);
+    await assertHubWrite(c);
+    await checkCaps(c, 2);
+    await c.hubPort.updateIssue(hubIssue.id, { stateId });
+    await logWrite(c, "write.hub.issue.cancel");
+    await c.hubPort.createComment({
+      issueId: hubIssue.id,
+      body: noteClientRemoved(link.clientSlug),
+    });
+    await logWrite(c, "write.hub.comment.create");
+    await store.saveMapping({
+      ...mapping,
+      lastHash: HUB_CLOSED_HASH,
+      lastWrittenAt: c.now(),
+      lastWrittenSide: "hub",
+    });
+    log.info("sync.issue_back", {
+      linkId: link.id,
+      clientIssueId: mapping.clientId,
+      hubIssueId: hubIssue.id,
+      outcome: "closed_hub",
+      writes: 2,
+    });
+    return { outcome: "closed_hub", writes: 2, clientIssueId: mapping.clientId };
+  }
+
+  const ctx = await c.clientPort.getTeamContext(link.clientTeamId);
+  const mapped = await mapFor(c, hubIssue, ctx);
+  return reconcile(c, mapping, hubIssue, clientIssue, ctx, mapped, "client");
+}
+
+function requireTeam(issue: HubIssue): string {
+  if (!issue.teamId) throw new MappingError("the hub issue has no team");
+  return issue.teamId;
+}
+
+async function mapFor(c: Ctx, issue: HubIssue, ctx: ClientContext): Promise<MappedIssue> {
+  const parentClientId = issue.parentId
+    ? ((await c.deps.store.findMappingByHubId(c.link.id, "issue", issue.parentId))?.clientId ??
+      null)
+    : null;
+  return mapIssue(issue, ctx, { internalLabel: c.deps.guardrails.internalLabel, parentClientId });
+}
+
+async function createMissingLabels(c: Ctx, mapped: MappedIssue): Promise<string[]> {
+  const labelIds = [...mapped.write.labelIds];
+  for (const name of mapped.missingLabels) {
+    const label = await c.clientPort.createIssueLabel({ teamId: c.link.clientTeamId, name });
+    labelIds.push(label.id);
+    await logWrite(c, "write.label.create");
+  }
+  return labelIds;
+}
+
+const snapshotOf = (hub: IssueFields, client: IssueFields): Record<string, unknown> =>
+  ({ hub, client }) satisfies IssueSnapshot;
+
+/** Client side values after the router wrote `fields` (all when null) from the hub issue. */
+function writtenClientFields(
+  hub: HubIssue,
+  mapped: MappedIssue,
+  ctx: ClientContext,
+  base: { fields: readonly TwoWayField[]; client: HubIssue } | null,
+): IssueFields {
+  const written: IssueFields = {
+    title: hub.title,
+    description: hub.description,
+    priority: hub.priority,
+    estimate: ctx.usesEstimates ? hub.estimate : null,
+    dueDate: hub.dueDate,
+    state: stateOf(ctx, mapped.write.stateId),
+  };
+  if (!base) return written;
+  const out = issueFields(base.client);
+  for (const f of base.fields) {
+    if (f === "estimate" && !ctx.usesEstimates) continue;
+    (out as unknown as Record<string, unknown>)[f] = written[f];
+  }
+  return out;
+}
+
+/** The client input for the two way fields that go to the client. */
+function clientInput(
+  mapped: MappedIssue,
+  fields: readonly TwoWayField[],
+  ctx: ClientContext,
+): IssueUpdateInput {
+  const w = mapped.write;
+  const input: IssueUpdateInput = {};
+  for (const f of fields) {
+    if (f === "title") input.title = w.title;
+    else if (f === "description") input.description = w.description;
+    else if (f === "priority") input.priority = w.priority;
+    else if (f === "dueDate") input.dueDate = w.dueDate;
+    else if (f === "state") input.stateId = w.stateId;
+    else if (f === "estimate" && ctx.usesEstimates) input.estimate = w.estimate ?? null;
+  }
+  return input;
+}
+
+async function reconcile(
+  c: Ctx,
   mapping: EntityMapping,
-  hash: string,
-  at: Date,
-): Promise<void> {
+  hubIssue: HubIssue,
+  clientIssue: HubIssue | null,
+  ctx: ClientContext,
+  mapped: MappedIssue,
+  source: "hub" | "client",
+): Promise<SyncResult> {
+  const { store, log } = c.deps;
+  // No client issue to compare with (only on the way out): write every field, as before T11.
+  const plan = clientIssue
+    ? planIssueSync(hubIssue, clientIssue, parseSnapshot(mapping.lastFields), source)
+    : null;
+  const toClient: readonly TwoWayField[] = plan ? plan.writes.client : TWO_WAY_FIELDS;
+  const toHub: readonly TwoWayField[] = plan && clientIssue ? plan.writes.hub : [];
+
+  const hubOwned = source === "hub";
+  const input: IssueUpdateInput = clientInput(mapped, toClient, ctx);
+  const writeClient = hubOwned || Object.keys(input).length > 0;
+
+  // Hub input from the client values; a state is picked in the hub team.
+  const hubInput: IssueUpdateInput = {};
+  let hubState: { name: string; type: string } | null = null;
+  if (clientIssue && toHub.length > 0) {
+    const needsTeam = toHub.includes("state") || toHub.includes("estimate");
+    const hubCtx = needsTeam ? await c.hubPort.getTeamContext(requireTeam(hubIssue)) : null;
+    for (const f of toHub) {
+      if (f === "title") hubInput.title = clientIssue.title;
+      else if (f === "description") hubInput.description = clientIssue.description;
+      else if (f === "priority") hubInput.priority = clientIssue.priority;
+      else if (f === "dueDate") hubInput.dueDate = clientIssue.dueDate;
+      else if (f === "estimate" && hubCtx?.usesEstimates) hubInput.estimate = clientIssue.estimate;
+      else if (f === "state" && hubCtx) {
+        hubInput.stateId = pickState(clientIssue.state, hubCtx.states);
+        hubState = stateOf(hubCtx, hubInput.stateId);
+      }
+    }
+  }
+  const writeHub = Object.keys(hubInput).length > 0;
+
+  if (plan?.conflict) {
+    await store.appendLog({
+      jobId: c.jobId,
+      linkId: c.link.id,
+      step: "conflict.issue",
+      result: "conflict",
+      conflict: plan.conflict,
+    });
+  }
+  if (!writeClient && !writeHub) {
+    log.info("sync.issue", {
+      linkId: c.link.id,
+      clientIssueId: mapping.clientId,
+      source,
+      outcome: "unchanged",
+    });
+    return { outcome: "unchanged", writes: 0, clientIssueId: mapping.clientId };
+  }
+
+  const labels = writeClient && hubOwned ? mapped.missingLabels.length : 0;
+  const planned = labels + (writeClient ? 1 : 0) + (writeHub ? 1 : 0);
+  if (writeHub) await assertHubWrite(c);
+  await checkCaps(c, planned);
+
+  if (writeClient) {
+    if (hubOwned) {
+      input.labelIds = await createMissingLabels(c, mapped);
+      input.assigneeId = mapped.write.assigneeId;
+      input.parentId = mapped.write.parentId;
+    }
+    await c.clientPort.updateIssue(mapping.clientId, input);
+    await logWrite(c, "write.issue.update");
+  }
+  if (writeHub) {
+    await c.hubPort.updateIssue(hubIssue.id, hubInput);
+    await logWrite(c, "write.hub.issue.update");
+  }
+
+  const hubAfter = issueFields(hubIssue);
+  if (clientIssue) {
+    for (const f of toHub) {
+      if (f === "state") {
+        if (hubState) hubAfter.state = hubState;
+      } else if (f in hubInput) {
+        (hubAfter as unknown as Record<string, unknown>)[f] = issueFields(clientIssue)[f];
+      }
+    }
+  }
+  const clientAfter = writtenClientFields(
+    hubIssue,
+    mapped,
+    ctx,
+    clientIssue ? { fields: toClient, client: clientIssue } : null,
+  );
   await store.saveMapping({
     ...mapping,
-    lastHash: hash,
-    lastWrittenAt: at,
-    lastWrittenSide: "client",
+    // After a hub write the hub content changed: the next way out compares fields again.
+    lastHash: writeHub ? null : mapped.hash,
+    lastWrittenAt: c.now(),
+    lastWrittenSide: writeClient ? "client" : "hub",
+    lastFields: snapshotOf(hubAfter, clientAfter),
   });
+
+  const outcome: SyncOutcome = writeHub && !writeClient ? "updated_hub" : "updated";
+  log.info(source === "hub" ? "sync.issue" : "sync.issue_back", {
+    linkId: c.link.id,
+    hubIssueId: hubIssue.id,
+    client: c.link.clientSlug,
+    clientIssueId: mapping.clientId,
+    outcome,
+    writes: planned,
+    conflict: plan?.conflict ? plan.conflict.fields.length : 0,
+  });
+  return { outcome, writes: planned, clientIssueId: mapping.clientId };
 }

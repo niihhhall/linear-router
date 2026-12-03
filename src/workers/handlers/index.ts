@@ -4,14 +4,14 @@
  */
 
 import type { JobHandlerSpec } from "../job-handlers.js";
+// Lane 1 imports (T11, T12) below this line.
+import { clientIssueHandler } from "./client-back.js";
 import {
   copyIssueHandler,
   hubCommentHandler,
   hubIssueHandler,
   hubProjectHandler,
 } from "./hub-out.js";
-
-// Lane 1 imports (T11, T12) below this line.
 // Lane 1 imports end.
 // Lane 2 imports (T22, T23) below this line.
 // Lane 2 imports end.
@@ -26,6 +26,7 @@ export const JOB_HANDLERS: readonly JobHandlerSpec[] = [
   hubCommentHandler,
   hubProjectHandler,
   // Lane 1 (T11, T12) below this line.
+  clientIssueHandler,
   // Lane 1 end.
   // Lane 2 (T22, T23) below this line.
   // Lane 2 end.
