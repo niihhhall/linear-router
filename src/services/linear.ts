@@ -118,14 +118,15 @@ const PROJECT_STATUSES =
   "query RouterProjectStatuses { projectStatuses(first: 50) { nodes { id name type position } } }";
 const PROJECT_UPDATE =
   "mutation RouterProjectUpdate($id: String!, $input: ProjectUpdateInput!) { projectUpdate(id: $id, input: $input) { success } }";
+// Single reads use a filter: `document(id)` and `projectMilestone(id)` fail on an unknown id.
 const MILESTONE_BY_ID =
-  "query RouterMilestone($id: String!) { projectMilestone(id: $id) { id project { id } } }";
+  "query RouterMilestone($id: ID!) { projectMilestones(filter: { id: { eq: $id } }, first: 1) { nodes { id project { id } } } }";
 const MILESTONE_CREATE =
   "mutation RouterMilestoneCreate($input: ProjectMilestoneCreateInput!) { projectMilestoneCreate(input: $input) { success projectMilestone { id } } }";
 const MILESTONE_UPDATE =
   "mutation RouterMilestoneUpdate($id: String!, $input: ProjectMilestoneUpdateInput!) { projectMilestoneUpdate(id: $id, input: $input) { success } }";
 const DOCUMENT_BY_ID =
-  "query RouterDocument($id: String!) { document(id: $id) { id title content updatedAt archivedAt trashed project { id } } }";
+  "query RouterDocument($id: ID!) { documents(filter: { id: { eq: $id } }, includeArchived: true, first: 1) { nodes { id title content updatedAt archivedAt trashed project { id } } } }";
 const DOCUMENT_CREATE =
   "mutation RouterDocumentCreate($input: DocumentCreateInput!) { documentCreate(input: $input) { success document { id } } }";
 const DOCUMENT_UPDATE =
@@ -168,7 +169,9 @@ const ProjectStatusesData = z.object({
   }),
 });
 const MilestoneData = z.object({
-  projectMilestone: z.object({ id: z.string(), project: z.object({ id: z.string() }) }).nullable(),
+  projectMilestones: z.object({
+    nodes: z.array(z.object({ id: z.string(), project: z.object({ id: z.string() }) })),
+  }),
 });
 const MilestoneCreateData = z.object({
   projectMilestoneCreate: z.object({
@@ -177,17 +180,19 @@ const MilestoneCreateData = z.object({
   }),
 });
 const DocumentData = z.object({
-  document: z
-    .object({
-      id: z.string(),
-      title: z.string(),
-      content: z.string().nullable(),
-      updatedAt: z.string(),
-      archivedAt: z.string().nullable(),
-      trashed: z.boolean().nullable(),
-      project: z.object({ id: z.string() }).nullable(),
-    })
-    .nullable(),
+  documents: z.object({
+    nodes: z.array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        content: z.string().nullable(),
+        updatedAt: z.string(),
+        archivedAt: z.string().nullable(),
+        trashed: z.boolean().nullable(),
+        project: z.object({ id: z.string() }).nullable(),
+      }),
+    ),
+  }),
 });
 const DocumentCreateData = z.object({
   documentCreate: z.object({
@@ -932,7 +937,7 @@ export function createLinearPorts(
                 "milestone.get",
               ),
             )
-          ).projectMilestone?.project.id ?? null,
+          ).projectMilestones.nodes[0]?.project.id ?? null,
         ]);
         await run(
           "milestone.update",
@@ -955,7 +960,7 @@ export function createLinearPorts(
             DocumentData,
             await graphql(DOCUMENT_BY_ID, { id: documentId }),
             "document.get",
-          ).document;
+          ).documents.nodes[0];
           if (!n) return null;
           return {
             id: n.id,

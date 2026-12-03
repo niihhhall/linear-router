@@ -46,6 +46,42 @@ describe("live: Linear viewer per workspace", () => {
     });
   }
 
+  for (const workspace of registry.list()) {
+    it(`${workspace.slug}: Phase 2 reads work (statuses, cycles, details, documents; read only)`, async () => {
+      const port = ports.forWorkspace(workspace.slug);
+      const statuses = await port.listProjectStatuses();
+      expect(statuses.length).toBeGreaterThan(0);
+      const team = (await port.listTeams())[0];
+      if (team) {
+        const cycles = await port.listTeamCycles(team.id);
+        console.log(
+          `${workspace.slug}/${team.key}: cycles on ${cycles.cyclesEnabled}, ${cycles.cycles.length} cycle(s)`,
+        );
+      }
+      expect(await port.getProjectDetails("00000000-0000-4000-8000-000000000000")).toBeNull();
+      expect(await port.getDocument("00000000-0000-4000-8000-000000000000")).toBeNull();
+      console.log(`${workspace.slug}: ${statuses.length} project statuses`);
+    });
+  }
+
+  it("markeye: a real issue and project read with team, cycle, status and milestones", async () => {
+    const port = ports.forWorkspace("markeye");
+    const project = (await port.findProjectsByName("Workspace Router"))[0];
+    expect(project).toBeDefined();
+    if (!project) return;
+    const details = await port.getProjectDetails(project.id);
+    expect(details?.status.type).toBeTruthy();
+    const first = (await port.listProjectIssues(project.id))[0];
+    if (first) {
+      const issue = await port.getIssue(first.id);
+      expect(issue?.teamId).toBeTruthy();
+      expect(issue && "cycle" in issue).toBe(true);
+    }
+    console.log(
+      `markeye: project status ${details?.status.type}, ${details?.milestones.length} milestone(s)`,
+    );
+  });
+
   it("each workspace opens a different organization", async () => {
     const ids = await Promise.all(
       registry.list().map(async (w) => (await ports.forWorkspace(w.slug).viewer()).organizationId),

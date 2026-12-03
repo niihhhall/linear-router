@@ -51,17 +51,21 @@ describe("Linear service: Phase 2 reads (T12, T22, T23)", () => {
   it("reads a document and its project, or null", async () => {
     const h = linearHarness([
       data({
-        document: {
-          id: "d1",
-          title: "Plan",
-          content: "Text",
-          updatedAt: "2026-12-03T10:00:00.000Z",
-          archivedAt: null,
-          trashed: null,
-          project: { id: "p1" },
+        documents: {
+          nodes: [
+            {
+              id: "d1",
+              title: "Plan",
+              content: "Text",
+              updatedAt: "2026-12-03T10:00:00.000Z",
+              archivedAt: null,
+              trashed: null,
+              project: { id: "p1" },
+            },
+          ],
         },
       }),
-      data({ document: null }),
+      data({ documents: { nodes: [] } }),
     ]);
     const port = h.ports.forWorkspace("acme");
     expect(await port.getDocument("d1")).toMatchObject({
@@ -134,14 +138,18 @@ describe("Linear service: Phase 2 writes follow the test mode hub rule (R19)", (
     const h = linearHarness(
       [
         data({
-          document: {
-            id: "d1",
-            title: "Plan",
-            content: null,
-            updatedAt: "2026-12-03T10:00:00.000Z",
-            archivedAt: null,
-            trashed: null,
-            project: { id: "p1" },
+          documents: {
+            nodes: [
+              {
+                id: "d1",
+                title: "Plan",
+                content: null,
+                updatedAt: "2026-12-03T10:00:00.000Z",
+                archivedAt: null,
+                trashed: null,
+                project: { id: "p1" },
+              },
+            ],
           },
         }),
         projectNode("Other"),
