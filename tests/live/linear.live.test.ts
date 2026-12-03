@@ -24,6 +24,18 @@ describe("live: Linear viewer per workspace", () => {
     });
   }
 
+  for (const workspace of registry.list()) {
+    it(`${workspace.slug}: the app can list teams and read projects (read only)`, async () => {
+      const port = ports.forWorkspace(workspace.slug);
+      const teams = await port.listTeams();
+      expect(teams.length).toBeGreaterThan(0);
+      expect(await port.getProject("00000000-0000-4000-8000-000000000000")).toBeNull();
+      console.log(
+        `${workspace.slug}: ${teams.length} team(s): ${teams.map((t) => t.key).join(", ")}`,
+      );
+    });
+  }
+
   it("each workspace opens a different organization", async () => {
     const ids = await Promise.all(
       registry.list().map(async (w) => (await ports.forWorkspace(w.slug).viewer()).organizationId),

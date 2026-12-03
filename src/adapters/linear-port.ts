@@ -16,9 +16,45 @@ export interface LinearViewer {
   urlKey: string;
 }
 
+export interface LinearProject {
+  id: string;
+  name: string;
+  /** Project label names, for example `client:especia`. */
+  labelNames: string[];
+  teams: { id: string; key: string }[];
+}
+
+export interface LinearIssueSummary {
+  id: string;
+  identifier: string;
+  title: string;
+  /** Linear state type: backlog, unstarted, started, completed, canceled, triage. */
+  stateType: string;
+  labelNames: string[];
+  updatedAt: string;
+}
+
+export interface LinearTeam {
+  id: string;
+  key: string;
+  name: string;
+}
+
 export interface LinearPort {
   /** The API user and organization of this workspace. */
   viewer(): Promise<LinearViewer>;
+  /** One project by id, or null when it does not exist or the app cannot see it. */
+  getProject(projectId: string): Promise<LinearProject | null>;
+  /** Projects with exactly this name. */
+  findProjectsByName(name: string): Promise<LinearProject[]>;
+  /** Every issue of a project. More than `maxIssues` (default 1000): GuardrailError. */
+  listProjectIssues(
+    projectId: string,
+    options?: { maxIssues?: number },
+  ): Promise<LinearIssueSummary[]>;
+  listTeams(): Promise<LinearTeam[]>;
+  /** Write. Blocked by test mode for workspaces without `test: true` (R19). */
+  createProject(input: { name: string; teamId: string }): Promise<LinearProject>;
 }
 
 export interface LinearPorts {

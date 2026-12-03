@@ -10,7 +10,14 @@
 
 import { LinearErrorType, LinearGraphQLClient, LinearError as SdkLinearError } from "@linear/sdk";
 import { z } from "zod";
-import type { LinearPort, LinearPorts, LinearViewer } from "../adapters/linear-port.js";
+import type {
+  LinearIssueSummary,
+  LinearPort,
+  LinearPorts,
+  LinearProject,
+  LinearTeam,
+  LinearViewer,
+} from "../adapters/linear-port.js";
 import {
   DEFAULT_RETRY_POLICY,
   preRequestDelayMs,
@@ -19,7 +26,13 @@ import {
   readRateLimitHeaders,
   retryDelayMs,
 } from "../domain/backoff.js";
-import { AuthError, LinearError, RateLimitError, RouterError } from "../domain/errors.js";
+import {
+  AuthError,
+  GuardrailError,
+  LinearError,
+  RateLimitError,
+  RouterError,
+} from "../domain/errors.js";
 import type { Registry } from "../domain/registry.js";
 
 export interface LinearServiceOptions {
@@ -45,10 +58,71 @@ const ViewerData = z.object({
   organization: z.object({ id: z.string().min(1), name: z.string(), urlKey: z.string() }),
 });
 
-const TokenReply = z.object({
-  access_token: z.string().min(1),
-  expires_in: z.number().positive(),
+const PROJECT_FIELDS =
+  "id name labels(first: 50) { nodes { name } } teams(first: 20) { nodes { id key } }";
+
+const PROJECT_BY_ID = `query RouterProject($id: ID!) { projects(filter: { id: { eq: $id } }, first: 1) { nodes { ${PROJECT_FIELDS} } } }`;
+const PROJECTS_BY_NAME = `query RouterProjectsByName($name: String!) { projects(filter: { name: { eq: $name } }, first: 10) { nodes { ${PROJECT_FIELDS} } } }`;
+const PROJECT_ISSUES =
+  "query RouterProjectIssues($id: ID!, $after: String) { projects(filter: { id: { eq: $id } }, first: 1) { nodes { issues(first: 100, after: $after) { nodes { id identifier title updatedAt state { type } labels(first: 20) { nodes { name } } } pageInfo { hasNextPage endCursor } } } } }";
+const TEAMS = "query RouterTeams { teams(first: 100) { nodes { id key name } } }";
+const PROJECT_CREATE = `mutation RouterProjectCreate($name: String!, $teamIds: [String!]!) { projectCreate(input: { name: $name, teamIds: $teamIds }) { success project { ${PROJECT_FIELDS} } } }`;
+
+const DEFAULT_MAX_ISSUES = 1000;
+
+const Names = z.object({ nodes: z.array(z.object({ name: z.string() })) });
+
+const ProjectNode = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  labels: Names,
+  teams: z.object({ nodes: z.array(z.object({ id: z.string().min(1), key: z.string() })) }),
 });
+
+const ProjectsData = z.object({ projects: z.object({ nodes: z.array(ProjectNode) }) });
+
+const IssuesPage = z.object({
+  projects: z.object({
+    nodes: z.array(
+      z.object({
+        issues: z.object({
+          nodes: z.array(
+            z.object({
+              id: z.string().min(1),
+              identifier: z.string(),
+              title: z.string(),
+              updatedAt: z.string(),
+              state: z.object({ type: z.string() }),
+              labels: Names,
+            }),
+          ),
+          pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }),
+        }),
+      }),
+    ),
+  }),
+});
+
+const TeamsData = z.object({
+  teams: z.object({
+    nodes: z.array(z.object({ id: z.string().min(1), key: z.string(), name: z.string() })),
+  }),
+});
+
+const ProjectCreateData = z.object({
+  projectCreate: z.object({ success: z.boolean(), project: ProjectNode.nullable() }),
+});
+
+function toProject(node: z.infer<typeof ProjectNode>): LinearProject {
+  return {
+    id: node.id,
+    name: node.name,
+    labelNames: node.labels.nodes.map((l) => l.name),
+    teams: node.teams.nodes.map((t) => ({ id: t.id, key: t.key })),
+  };
+}
+
+const TokenReply = z.object({ access_token: z.string().min(1), expires_in: z.number().positive() });
 
 const TokenErrorReply = z.object({ error_description: z.string() }).partial();
 
@@ -139,6 +213,17 @@ export function createLinearPorts(
   const ports = new Map<string, LinearPort>();
 
   function build(slug: string): LinearPort {
+    /** Checks a reply shape; an unexpected reply is a LinearError naming only the step. */
+    const read = <T>(schema: z.ZodType<T>, value: unknown, step: string): T => {
+      const parsed = schema.safeParse(value);
+      if (!parsed.success) {
+        throw new LinearError(
+          `Linear sent an unexpected reply for workspace "${slug}" during ${step}`,
+        );
+      }
+      return parsed.data;
+    };
+
     // ConfigError when the workspace is unknown or its app id or secret is missing (R2).
     const credentials = registry.appCredentials(slug);
     const { clientIdEnv, clientSecretEnv } = registry.get(slug);
@@ -220,15 +305,24 @@ export function createLinearPorts(
       fetch: trackedFetch,
     });
 
-    async function graphql(query: string): Promise<unknown> {
+    async function graphql(query: string, variables?: Record<string, unknown>): Promise<unknown> {
       const accessToken = await currentToken();
-      const response = await client.rawRequest(query, undefined, {
+      const response = await client.rawRequest(query, variables, {
         Authorization: `Bearer ${accessToken}`,
       });
       return response.data;
     }
 
-    async function run<T>(step: string, op: () => Promise<T>): Promise<T> {
+    /**
+     * Runs one Linear call with the retry rules. A write (`write: true`) is never repeated after a
+     * network or server error, because Linear may have run it already; it is repeated only after a
+     * rate limit or a rejected token, when Linear did not run it.
+     */
+    async function run<T>(
+      step: string,
+      op: () => Promise<T>,
+      options: { write?: boolean } = {},
+    ): Promise<T> {
       let renewed = false;
       for (let attempt = 1; ; attempt++) {
         const before = preRequestDelayMs(hint, now(), policy);
@@ -249,6 +343,7 @@ export function createLinearPorts(
             continue;
           }
           if (!mapped.retryable || attempt >= policy.maxAttempts) throw mapped.error;
+          if (options.write && !mapped.rateLimited) throw mapped.error;
           const wait = retryDelayMs(attempt, mapped.rateLimited ? hint : {}, now(), policy, random);
           if (wait === null) throw mapped.error;
           await sleep(wait);
@@ -273,6 +368,88 @@ export function createLinearPorts(
             urlKey: organization.urlKey,
           };
         }),
+
+      getProject: (projectId) =>
+        run("project.get", async () => {
+          const parsed = read(
+            ProjectsData,
+            await graphql(PROJECT_BY_ID, { id: projectId }),
+            "project.get",
+          );
+          const node = parsed.projects.nodes[0];
+          return node ? toProject(node) : null;
+        }),
+
+      findProjectsByName: (name) =>
+        run("project.find", async () => {
+          const parsed = read(
+            ProjectsData,
+            await graphql(PROJECTS_BY_NAME, { name }),
+            "project.find",
+          );
+          return parsed.projects.nodes.map(toProject);
+        }),
+
+      listProjectIssues: async (projectId, listOptions = {}) => {
+        const maxIssues = listOptions.maxIssues ?? DEFAULT_MAX_ISSUES;
+        const issues: LinearIssueSummary[] = [];
+        let after: string | null = null;
+        for (;;) {
+          const cursor: string | null = after;
+          const page: z.infer<typeof IssuesPage> = await run("project.issues", async () =>
+            read(
+              IssuesPage,
+              await graphql(PROJECT_ISSUES, { id: projectId, after: cursor }),
+              "project.issues",
+            ),
+          );
+          const project = page.projects.nodes[0];
+          if (!project) return [];
+          for (const n of project.issues.nodes) {
+            issues.push({
+              id: n.id,
+              identifier: n.identifier,
+              title: n.title,
+              stateType: n.state.type,
+              labelNames: n.labels.nodes.map((l) => l.name),
+              updatedAt: n.updatedAt,
+            });
+          }
+          if (issues.length > maxIssues) {
+            throw new GuardrailError(
+              `project in workspace "${slug}" has more than ${maxIssues} issues; ask the operator before a run this big`,
+            );
+          }
+          const { hasNextPage, endCursor } = project.issues.pageInfo;
+          if (!hasNextPage || !endCursor) return issues;
+          after = endCursor;
+        }
+      },
+
+      listTeams: () =>
+        run("team.list", async (): Promise<LinearTeam[]> => {
+          return read(TeamsData, await graphql(TEAMS), "team.list").teams.nodes;
+        }),
+
+      createProject: async (input) => {
+        registry.assertWriteAllowed(slug); // test mode: test workspaces only (R19)
+        return run(
+          "project.create",
+          async () => {
+            const parsed = read(
+              ProjectCreateData,
+              await graphql(PROJECT_CREATE, { name: input.name, teamIds: [input.teamId] }),
+              "project.create",
+            );
+            const { success, project } = parsed.projectCreate;
+            if (!success || !project) {
+              throw new LinearError(`Linear did not create the project in workspace "${slug}"`);
+            }
+            return toProject(project);
+          },
+          { write: true },
+        );
+      },
     };
   }
 

@@ -68,11 +68,18 @@ export function fakePorts(viewers: Record<string, LinearViewer | Error>): Linear
   return {
     forWorkspace(slug: string): LinearPort {
       const entry = viewers[slug];
-      if (entry instanceof Error) {
-        return { viewer: async () => Promise.reject(entry) };
-      }
       if (!entry) throw new Error(`test: no viewer for ${slug}`);
-      return { viewer: async () => entry };
+      const unused = async (): Promise<never> => {
+        throw new Error("test: not used by this test");
+      };
+      return {
+        viewer: async () => (entry instanceof Error ? Promise.reject(entry) : entry),
+        getProject: unused,
+        findProjectsByName: unused,
+        listProjectIssues: unused,
+        listTeams: unused,
+        createProject: unused,
+      };
     },
   };
 }
