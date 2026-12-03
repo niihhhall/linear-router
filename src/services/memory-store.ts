@@ -155,6 +155,12 @@ export function createMemoryStore(): StorePort {
       const link = [...links.values()].find((l) => isLive(l) && l.hubProjectId === hubProjectId);
       return link ? copy(link) : null;
     },
+    async findLiveLinkByClientProject(clientSlug, clientProjectId) {
+      const link = [...links.values()].find(
+        (l) => isLive(l) && l.clientSlug === clientSlug && l.clientProjectId === clientProjectId,
+      );
+      return link ? copy(link) : null;
+    },
     async updateLink(id, patch) {
       const link = links.get(id);
       if (!link) throw new GuardrailError(`link ${id} does not exist`);
@@ -191,7 +197,12 @@ export function createMemoryStore(): StorePort {
           `client ${mapping.entity} ${mapping.clientId} is already mapped to another hub item`,
         );
       }
-      mappings.set(mapKey(mapping.linkId, mapping.entity, mapping.hubId), copy(mapping));
+      const key = mapKey(mapping.linkId, mapping.entity, mapping.hubId);
+      const next = copy(mapping);
+      const kept = mapping.lastFields === undefined ? mappings.get(key)?.lastFields : undefined;
+      if (kept !== undefined) next.lastFields = kept;
+      if (next.lastFields === null) delete next.lastFields;
+      mappings.set(key, next);
     },
     async findMappingByHubId(linkId, entity, hubId) {
       const found = mappings.get(mapKey(linkId, entity, hubId));

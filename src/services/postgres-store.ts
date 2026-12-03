@@ -68,6 +68,7 @@ interface MappingRow {
   last_hash: string | null;
   last_written_at: Date | null;
   last_written_side: Side | null;
+  last_fields: Record<string, unknown> | null;
 }
 
 interface LogRow {
@@ -124,6 +125,7 @@ const toMapping = (r: MappingRow): EntityMapping => ({
   lastHash: r.last_hash,
   lastWrittenAt: r.last_written_at,
   lastWrittenSide: r.last_written_side,
+  ...(r.last_fields ? { lastFields: r.last_fields } : {}),
 });
 
 const toLog = (r: LogRow): SyncLogRow => ({
@@ -307,6 +309,13 @@ export function createPostgresStore(url: string, options: PostgresStoreOptions =
       `;
       return rows[0] ? toLink(rows[0]) : null;
     },
+    async findLiveLinkByClientProject(clientSlug, clientProjectId) {
+      const rows = await sql<LinkRow[]>`
+        select * from links
+        where client_slug = ${clientSlug} and client_project_id = ${clientProjectId} and status <> 'unlinked'
+      `;
+      return rows[0] ? toLink(rows[0]) : null;
+    },
     async updateLink(id, patch) {
       if (!UUID.test(id)) throw new GuardrailError(`link ${id} does not exist`);
       const rows = await guarded(
@@ -329,13 +338,15 @@ export function createPostgresStore(url: string, options: PostgresStoreOptions =
       if (!UUID.test(m.linkId)) throw new GuardrailError(`link ${m.linkId} does not exist`);
       await guarded(
         () => sql`
-          insert into entity_map (link_id, entity, hub_id, client_id, last_hash, last_written_at, last_written_side)
-          values (${m.linkId}, ${m.entity}, ${m.hubId}, ${m.clientId}, ${m.lastHash}, ${m.lastWrittenAt}, ${m.lastWrittenSide})
+          insert into entity_map (link_id, entity, hub_id, client_id, last_hash, last_written_at, last_written_side, last_fields)
+          values (${m.linkId}, ${m.entity}, ${m.hubId}, ${m.clientId}, ${m.lastHash}, ${m.lastWrittenAt}, ${m.lastWrittenSide},
+            ${m.lastFields ? sql.json(m.lastFields as JSONValue) : null})
           on conflict (link_id, entity, hub_id) do update set
             client_id = excluded.client_id,
             last_hash = excluded.last_hash,
             last_written_at = excluded.last_written_at,
-            last_written_side = excluded.last_written_side
+            last_written_side = excluded.last_written_side,
+            last_fields = case when ${m.lastFields === undefined} then entity_map.last_fields else excluded.last_fields end
         `,
       );
     },

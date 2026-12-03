@@ -92,6 +92,11 @@ export interface EntityMapping {
   lastHash: string | null;
   lastWrittenAt: Date | null;
   lastWrittenSide: Side | null;
+  /**
+   * Last synced field values of both sides (two way baseline, R14). Left out on save: the stored
+   * value is kept. Null on save: cleared. Left out on read when none is stored.
+   */
+  lastFields?: Record<string, unknown> | null;
 }
 
 export type LogResult = "ok" | "skipped" | "failed" | "conflict";
@@ -146,6 +151,8 @@ export interface StorePort {
   createLink(link: NewLink): Promise<Link>;
   getLink(id: string): Promise<Link | null>;
   findLiveLinkByHubProject(hubProjectId: string): Promise<Link | null>;
+  /** The live link of one client project in one client workspace (sync back, R12). */
+  findLiveLinkByClientProject(clientSlug: string, clientProjectId: string): Promise<Link | null>;
   updateLink(id: string, patch: LinkPatch): Promise<Link>;
 
   /** Saves or updates the mapping for one hub item. One client item maps to one hub item. */

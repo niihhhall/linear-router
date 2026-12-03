@@ -194,6 +194,15 @@ export function storeContract(label: string, fresh: () => Promise<StorePort>): v
         expect(await store.findLiveLinkByHubProject("hub-other")).toBeNull();
       });
 
+      it("finds a live link by client workspace and client project (T11)", async () => {
+        const link = await store.createLink({ ...newLink, clientProjectId: "client-p1" });
+        expect(await store.findLiveLinkByClientProject("acme", "client-p1")).toEqual(link);
+        expect(await store.findLiveLinkByClientProject("other", "client-p1")).toBeNull();
+        expect(await store.findLiveLinkByClientProject("acme", "client-p2")).toBeNull();
+        await store.updateLink(link.id, { status: "unlinked" });
+        expect(await store.findLiveLinkByClientProject("acme", "client-p1")).toBeNull();
+      });
+
       it("allows one live link per hub project", async () => {
         await store.createLink(newLink);
         const err = await rejects(store.createLink({ ...newLink, clientTeamId: "team-b" }));
@@ -265,6 +274,37 @@ export function storeContract(label: string, fresh: () => Promise<StorePort>): v
         await store.saveMapping({ ...mapping, lastHash: "h2" });
         expect((await store.findMappingByHubId(link.id, "issue", "hub-i1"))?.lastHash).toBe("h2");
         expect(await store.findMappingByHubId(link.id, "comment", "hub-i1")).toBeNull();
+      });
+
+      it("keeps last fields when a save leaves them out, and clears them on null (T11)", async () => {
+        const link = await store.createLink({
+          hubProjectId: "hub-p1",
+          clientSlug: "acme",
+          clientTeamId: "t",
+        });
+        const base = {
+          linkId: link.id,
+          entity: "issue" as const,
+          hubId: "hub-i1",
+          clientId: "client-i1",
+          lastHash: "h1",
+          lastWrittenAt: null,
+          lastWrittenSide: "client" as const,
+        };
+        const lastFields = {
+          hub: { title: "A", priority: 2 },
+          client: { title: "A", priority: 2 },
+        };
+        await store.saveMapping({ ...base, lastFields });
+        expect(
+          (await store.findMappingByClientId(link.id, "issue", "client-i1"))?.lastFields,
+        ).toEqual(lastFields);
+        await store.saveMapping({ ...base, lastHash: "h2" });
+        expect((await store.findMappingByHubId(link.id, "issue", "hub-i1"))?.lastFields).toEqual(
+          lastFields,
+        );
+        await store.saveMapping({ ...base, lastFields: null });
+        expect(await store.findMappingByHubId(link.id, "issue", "hub-i1")).toEqual(base);
       });
 
       it("never maps one client item to two hub items", async () => {
