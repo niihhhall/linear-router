@@ -309,6 +309,15 @@ export function createPostgresStore(url: string, options: PostgresStoreOptions =
       `;
       return rows[0] ? toLink(rows[0]) : null;
     },
+    async listLinks(filter = {}) {
+      const rows = await sql<LinkRow[]>`
+        select * from links
+        where (${filter.all === true} or status <> 'unlinked')
+          and (${filter.clientSlug ?? null}::text is null or client_slug = ${filter.clientSlug ?? null})
+        order by created_at, id
+      `;
+      return rows.map(toLink);
+    },
     async findLiveLinkByClientProject(clientSlug, clientProjectId) {
       const rows = await sql<LinkRow[]>`
         select * from links

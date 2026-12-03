@@ -194,6 +194,21 @@ export function storeContract(label: string, fresh: () => Promise<StorePort>): v
         expect(await store.findLiveLinkByHubProject("hub-other")).toBeNull();
       });
 
+      it("lists live links oldest first, by client, or all (T14)", async () => {
+        const a = await store.createLink({ ...newLink, clientProjectId: "client-p1" });
+        const b = await store.createLink({
+          hubProjectId: "hub-p2",
+          clientSlug: "acme",
+          clientTeamId: "team-a",
+          clientProjectId: "client-p2",
+        });
+        await store.updateLink(a.id, { status: "unlinked" });
+        expect((await store.listLinks()).map((l) => l.id)).toEqual([b.id]);
+        expect((await store.listLinks({ all: true })).map((l) => l.id)).toEqual([a.id, b.id]);
+        expect(await store.listLinks({ clientSlug: "other" })).toEqual([]);
+        expect((await store.listLinks({ clientSlug: "acme" })).map((l) => l.id)).toEqual([b.id]);
+      });
+
       it("finds a live link by client workspace and client project (T11)", async () => {
         const link = await store.createLink({ ...newLink, clientProjectId: "client-p1" });
         expect(await store.findLiveLinkByClientProject("acme", "client-p1")).toEqual(link);

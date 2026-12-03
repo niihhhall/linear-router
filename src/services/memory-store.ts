@@ -155,6 +155,15 @@ export function createMemoryStore(): StorePort {
       const link = [...links.values()].find((l) => isLive(l) && l.hubProjectId === hubProjectId);
       return link ? copy(link) : null;
     },
+    async listLinks(filter = {}) {
+      return [...links.values()]
+        .filter(
+          (l) =>
+            (filter.all || isLive(l)) && (!filter.clientSlug || l.clientSlug === filter.clientSlug),
+        )
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .map((l) => copy(l));
+    },
     async findLiveLinkByClientProject(clientSlug, clientProjectId) {
       const link = [...links.values()].find(
         (l) => isLive(l) && l.clientSlug === clientSlug && l.clientProjectId === clientProjectId,

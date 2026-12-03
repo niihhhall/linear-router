@@ -100,6 +100,7 @@ export function fakeLinear(world: Record<string, FakeWorkspace>): FakeLinear {
       getProject: async (id) => structuredClone(ws.projects.find((p) => p.id === id) ?? null),
       findProjectsByName: async (name) =>
         structuredClone(ws.projects.filter((p) => p.name === name)),
+      listProjects: async () => structuredClone(ws.projects),
       listProjectIssues: async (id) => structuredClone(ws.issues[id] ?? []),
       listTeams: async () => structuredClone(ws.teams),
       createProject: async (input) => {

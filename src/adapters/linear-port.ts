@@ -49,6 +49,8 @@ export interface LinearPort {
   getProject(projectId: string): Promise<LinearProject | null>;
   /** Projects with exactly this name. */
   findProjectsByName(name: string): Promise<LinearProject[]>;
+  /** Up to 100 projects of the workspace (MCP `list_projects`, T13). */
+  listProjects(): Promise<LinearProject[]>;
   /** Every issue of a project. More than `maxIssues` (default 1000): GuardrailError. */
   listProjectIssues(
     projectId: string,

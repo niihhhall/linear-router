@@ -17,6 +17,7 @@ import {
 import { clientDocumentHandler, clientProjectHandler, hubDocumentHandler } from "./phase2.js";
 // Lane 2 imports end.
 // Lane 3 imports (T13 to T15) below this line.
+import { followUpHandler, syncProjectJobHandler } from "./router-jobs.js";
 // Lane 3 imports end.
 // Lane 4 imports (T16 to T21) below this line.
 // Lane 4 imports end.
@@ -36,6 +37,8 @@ export const JOB_HANDLERS: readonly JobHandlerSpec[] = [
   clientDocumentHandler,
   // Lane 2 end.
   // Lane 3 (T13 to T15) below this line.
+  followUpHandler,
+  syncProjectJobHandler,
   // Lane 3 end.
   // Lane 4 (T16 to T21) below this line.
   // Lane 4 end.

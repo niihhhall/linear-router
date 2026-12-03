@@ -10,12 +10,12 @@ import { loadConfig } from "../services/config.js";
 import { createJsonLog } from "../services/json-log.js";
 import { createLinearPorts } from "../services/linear.js";
 import { createPostgresStore } from "../services/postgres-store.js";
-import { createApp } from "./app.js";
+import { createApp, MCP_MIN_TOKEN_LENGTH } from "./app.js";
 
 const log = createJsonLog();
 
 async function main(): Promise<void> {
-  const { registry } = loadConfig();
+  const { registry, guardrails } = loadConfig();
   const databaseUrl = (process.env.DATABASE_URL ?? "").trim();
   if (databaseUrl === "") throw new ConfigError("DATABASE_URL is empty or missing");
   const port = Number(process.env.PORT ?? "3000");
@@ -23,20 +23,26 @@ async function main(): Promise<void> {
     throw new ConfigError("PORT must be a positive whole number");
 
   const store = createPostgresStore(databaseUrl);
-  const results = await recordWorkspaces({
-    registry,
-    ports: createLinearPorts(registry),
-    store,
-    log,
-  });
+  const ports = createLinearPorts(registry);
+  const results = await recordWorkspaces({ registry, ports, store, log });
+  const mcpToken = (process.env.MCP_BEARER_TOKEN ?? "").trim() || null;
   log.info("web.workspaces", {
     recorded: results.filter((r) => r.ok).length,
     failed: results.filter((r) => !r.ok).length,
     testMode: registry.isTestMode(),
   });
 
-  const server = serve({ fetch: createApp({ registry, store, log }).fetch, port });
-  log.info("web.started", { port });
+  const app = createApp({
+    registry,
+    store,
+    log,
+    mcp: { token: mcpToken, deps: { registry, ports, store, guardrails, log } },
+  });
+  const server = serve({ fetch: app.fetch, port });
+  log.info("web.started", {
+    port,
+    mcp: mcpToken !== null && mcpToken.length >= MCP_MIN_TOKEN_LENGTH,
+  });
 
   const stop = (signal: string) => {
     log.info("web.stopping", { signal });

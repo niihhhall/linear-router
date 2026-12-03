@@ -76,6 +76,7 @@ export function fakePorts(viewers: Record<string, LinearViewer | Error>): Linear
         viewer: async () => (entry instanceof Error ? Promise.reject(entry) : entry),
         getProject: unused,
         findProjectsByName: unused,
+        listProjects: unused,
         listProjectIssues: unused,
         listTeams: unused,
         createProject: unused,

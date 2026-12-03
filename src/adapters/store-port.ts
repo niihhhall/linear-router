@@ -152,6 +152,8 @@ export interface StorePort {
   createLink(link: NewLink): Promise<Link>;
   getLink(id: string): Promise<Link | null>;
   findLiveLinkByHubProject(hubProjectId: string): Promise<Link | null>;
+  /** Links, oldest first; live ones only unless `all` (MCP `list_workspaces`, `sync_status`, T14). */
+  listLinks(filter?: { clientSlug?: string; all?: boolean }): Promise<Link[]>;
   /** The live link of one client project in one client workspace (sync back, R12). */
   findLiveLinkByClientProject(clientSlug: string, clientProjectId: string): Promise<Link | null>;
   updateLink(id: string, patch: LinkPatch): Promise<Link>;

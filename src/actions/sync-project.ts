@@ -41,6 +41,9 @@ import { planFields } from "../domain/two-way.js";
 import { checkWriteCaps } from "./caps.js";
 import type { SyncDeps } from "./sync-issue.js";
 
+/** Router job (from MCP `resync`, T14) that runs `syncProject` from the hub for one link. */
+export const SYNC_PROJECT_JOB = "RouterSyncProject";
+
 export interface SyncProjectInput {
   linkId: string;
   /** The side whose webhook asked for this sync. */

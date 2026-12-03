@@ -69,6 +69,7 @@ const PROJECT_FIELDS =
   "id name labels(first: 50) { nodes { name } } teams(first: 20) { nodes { id key } }";
 
 const PROJECT_BY_ID = `query RouterProject($id: ID!) { projects(filter: { id: { eq: $id } }, first: 1) { nodes { ${PROJECT_FIELDS} } } }`;
+const PROJECT_LIST = `query RouterProjectList { projects(first: 100) { nodes { ${PROJECT_FIELDS} } } }`;
 const PROJECTS_BY_NAME = `query RouterProjectsByName($name: String!) { projects(filter: { name: { eq: $name } }, first: 10) { nodes { ${PROJECT_FIELDS} } } }`;
 const PROJECT_ISSUES =
   "query RouterProjectIssues($id: ID!, $after: String) { projects(filter: { id: { eq: $id } }, first: 1) { nodes { issues(first: 100, after: $after) { nodes { id identifier title updatedAt state { type } labels(first: 20) { nodes { name } } } pageInfo { hasNextPage endCursor } } } } }";
@@ -628,6 +629,13 @@ export function createLinearPorts(
           const node = parsed.projects.nodes[0];
           return node ? toProject(node) : null;
         }),
+
+      listProjects: () =>
+        run("project.list", async () =>
+          read(ProjectsData, await graphql(PROJECT_LIST), "project.list").projects.nodes.map(
+            toProject,
+          ),
+        ),
 
       findProjectsByName: (name) =>
         run("project.find", async () => {
