@@ -16,6 +16,7 @@ import { hasLabel } from "../domain/link-plan.js";
 import { cancelStateId, type HubIssue, mapIssue } from "../domain/mapping.js";
 import type { Registry } from "../domain/registry.js";
 import { assertNoDashes, cleanDashes } from "../domain/text.js";
+import { checkWriteCaps } from "./caps.js";
 
 export interface SyncDeps {
   registry: Registry;
@@ -49,9 +50,7 @@ export interface SyncResult {
 }
 
 /** Hash stored for a closed mirror, so it is closed once and opened again when shared again. */
-const CANCELED_HASH = "canceled";
-
-const HOUR_MS = 60 * 60 * 1000;
+export const CANCELED_HASH = "canceled";
 
 function routerNote(text: string): string {
   const clean = cleanDashes(text);
@@ -86,19 +85,8 @@ export async function syncIssueOut(input: SyncIssueInput, deps: SyncDeps): Promi
   const logWrite = (step: string) =>
     store.appendLog({ jobId: input.jobId ?? null, linkId: link.id, step, result: "ok" });
 
-  const checkCaps = async (planned: number) => {
-    if (planned > guardrails.maxWritesPerJob) {
-      throw new GuardrailError(
-        `this sync needs ${planned} writes, over the write cap of ${guardrails.maxWritesPerJob} per job (R18)`,
-      );
-    }
-    const lastHour = await store.countWrites(link.clientSlug, new Date(now().getTime() - HOUR_MS));
-    if (lastHour + planned > guardrails.maxWritesPerHourPerWorkspace) {
-      throw new GuardrailError(
-        `workspace "${link.clientSlug}" would pass ${guardrails.maxWritesPerHourPerWorkspace} writes per hour (R18)`,
-      );
-    }
-  };
+  const checkCaps = (planned: number) =>
+    checkWriteCaps(store, guardrails, link.clientSlug, planned, now());
 
   const shared = (i: HubIssue | null): i is HubIssue =>
     i !== null && !i.trashed && i.archivedAt === null && i.projectId === link.hubProjectId;
