@@ -14,6 +14,7 @@ EARS form. Tasks and code comments cite these ids.
 - R5 Link trigger: WHEN a hub project gets the project label `client:<slug>`, THE SYSTEM SHALL propose a link to that client workspace and SHALL wait for operator confirmation.
 - R6 First sync: WHEN the operator confirms a link, THE SYSTEM SHALL create the mirror project in the client workspace and copy its open issues, within the write caps.
 - R7 One client per link: THE SYSTEM SHALL link a hub project to exactly one client workspace.
+- R28 Link to an existing project: WHEN the operator links a hub project to a client project that already exists, THE SYSTEM SHALL join the two projects by their Linear ids (never by name), match open issues by title (trimmed, case and spacing ignored), show the operator a match plan (matched pairs, hub-only issues, client-only issues, titles used more than once) and SHALL NOT write anything until the operator confirms that plan. Matched pairs are joined without changing either side; hub-only issues are copied to the client project within the caps; client-only issues stay in the client project (copied to the hub from Phase 2); titles used more than once are not matched and wait for the operator.
 
 ## Sync out (Phase 1)
 - R8 Issue sync out: WHEN an issue in a linked hub project is created or changed, THE SYSTEM SHALL make the same change to its mirror (title, description, state, priority, estimate, due date, labels by name, assignee by email when that person is in the client workspace).

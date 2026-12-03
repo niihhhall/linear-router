@@ -4,7 +4,7 @@ description: Use when joining a hub project to a client workspace, or when unlin
 ---
 # Skill: link
 
-Input: a hub project with the project label `client:<slug>`, or MCP `link_client_project`.
+Input: a hub project with the project label `client:<slug>`, or MCP `link_client_project` (optionally with an existing client project, R28).
 Output: a `links` row, a mirror project in the client workspace, first copy of open issues.
 
 Steps:
@@ -13,6 +13,12 @@ Steps:
 3. Wait for `confirm: true` from the operator.
 4. Create the mirror project in the client team. Save ids in `entity_map`.
 5. Queue one job per open, non-internal issue, within the caps.
+
+Existing client project (R28):
+1. Join the two project ids. Never match projects by name.
+2. Match open, non-internal issues by normalized title. Titles used more than once on either side are not matched.
+3. Show the plan: matched pairs, hub-only, client-only, duplicate titles. Write nothing yet.
+4. After `confirm: true`: save matched pairs in `entity_map` without writes, copy hub-only issues within the caps.
 
 Rules: no first sync without confirmation. Test mode: test workspaces only, max 5 issues.
 Code: `src/actions/link.ts`.

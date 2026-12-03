@@ -18,7 +18,7 @@ Every action: `run(job: Job, ctx: Ctx) -> StepResult { ok, writes, skipped?, err
 |---|---|---|
 | verify | `src/web/verify.ts` | R3 |
 | intake | `src/actions/intake.ts` | R4 |
-| link | `src/actions/link.ts` | R5 R6 R7 |
+| link | `src/actions/link.ts` | R5 R6 R7 R28 |
 | privacy | `src/domain/privacy.ts` | R10 |
 | echo | `src/domain/echo.ts` | R13 |
 | map | `src/domain/mapping.ts` | R8 R9 R15 |
@@ -37,6 +37,12 @@ The router acts as a Linear OAuth app named `Workspace Router` in each workspace
 | LinearPort | `@linear/sdk`, one client per workspace | none (fail closed) |
 | StorePort | Render Postgres | in-memory store for unit tests |
 | AlertPort | OPEN: Slack channel or email (operator to choose) | log only |
+
+## Linking (T06)
+A link joins one hub project id to one client project id. Names only help the operator find projects; they are never the key.
+1. New client project: the hub project gets the project label `client:<slug>` (or the operator asks through MCP). The router proposes the link, the operator confirms, the router creates the mirror project and copies open issues within the caps (R5, R6).
+2. Existing client project (R28, operator choice A on 2026-12-03): the operator names both projects. The router builds a match plan: open, non-internal issues matched by normalized title (trim, lowercase, spaces collapsed). The plan lists matched pairs, hub-only issues, client-only issues and titles used more than once. Nothing is written until the operator confirms. Then matched pairs go into `entity_map` without any write, hub-only issues are copied within the caps, client-only issues stay (Phase 2 copies them to the hub), and duplicate titles wait for the operator.
+3. Example on 2026-12-03: hub project `Especia Build Updates` (team ESP in Markeye) and client project `Especia - Build Updates` (Especia workspace). The names differ, so the link uses the two project ids.
 
 ## Field mapping (hub to client, and back in Phase 2)
 | Field | Rule |

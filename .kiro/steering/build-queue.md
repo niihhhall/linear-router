@@ -16,7 +16,7 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 | 3 | T03 Linear service | MARKEYE-176 | DONE 2026-12-03: PR 3 merged by operator as `6b864ff`, CI green on main. Tested: 28 new unit tests (104 total), `pnpm test:live` read-only: each key opens its own workspace. Fixed: SDK dropped the key with a custom fetch |
 | 4 | T04 Database | MARKEYE-177 | |
 | 5 | T05 Webhook intake | MARKEYE-178 | |
-| 6 | T06 Link | MARKEYE-179 | |
+| 6 | T06 Link | MARKEYE-179 | Scope grown 2026-12-03 by operator: also link to an existing client project with a title match plan (choice A, R28). First real case: `Especia Build Updates` (Markeye) with `Especia - Build Updates` (Especia) |
 | 6a | Router identity for the echo guard | MARKEYE-197 | DISCOVERED 2026-12-03 in T03 live check: both keys act as the operator, so the actor echo guard would skip his own changes. DECIDED 2026-12-03: option 1, one Linear OAuth app `Workspace Router` per workspace, client credentials token (app actor, 30 days, no refresh). Apps created in Markeye and Especia, both checked 2026-12-03 (viewer `Workspace Router`, app user). IN REVIEW 2026-12-03: PR 4 open, CI green, live check: both workspaces act as `Workspace Router`. Waits on operator merge. Blocks T07 |
 | 7 | T07 Issue sync out | MARKEYE-180 | Blocked by MARKEYE-197 |
 | 8 | T08 Comment sync out and privacy | MARKEYE-181 | |
