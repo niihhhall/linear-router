@@ -21,6 +21,8 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "dev:web": "tsx watch --env-file=.env src/web/server.ts",
     "start:web": "tsx src/web/server.ts",
+    "dev:worker": "tsx watch --env-file=.env src/workers/worker.ts",
+    "start:worker": "tsx src/workers/worker.ts",
     "router:link": "tsx --env-file-if-exists=.env scripts/router-link.ts"
   },
   "dependencies": {
