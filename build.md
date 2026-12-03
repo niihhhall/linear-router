@@ -3,7 +3,7 @@
 Last updated: 2026-12-03.
 
 ## What we build now
-T01 repo scaffold (PR 1) and T02 registry (PR 2) are done. The router can read the workspace list and the safety limits, and it fails closed on a missing workspace or key. Next code task: T03 Linear service (one Linear connection per workspace, rate limit back off).
+T01 repo scaffold (PR 1), T02 registry (PR 2) and T03 Linear service (PR 3) are done. The router reads the workspace list and safety limits, fails closed on a missing workspace or key, and talks to Linear per workspace with rate limit back off. Next: switch the router to the Linear OAuth app `Workspace Router` in each workspace (MARKEYE-197), so its writes do not look like the operator.
 
 ## What it does (plain words)
 1. You work in Markeye as usual.
@@ -28,6 +28,8 @@ T01 repo scaffold (PR 1) and T02 registry (PR 2) are done. The router can read t
 ## Tests
 - Done: T01 unit tests (31): dash cleaning, error classes and fix lines (kept equal to `docs/troubleshooting.md`), code map, dash check, env check. CI green on main at `d3cbbc3`.
 - Done: T02 unit tests (45 more, 76 total): registry rules (one hub, unique slugs, no shared env names), fail closed on unknown workspace or empty key or secret, no key value in errors, test mode values and write block, guardrail limits (tighten only), config loader. CI green on main at `d029931`. Real `.env` check passed (presence only).
+- Done: T03 unit tests (28 more, 104 total): wait times from Linear headers, retries, error mapping, per workspace key and rate limit state. `pnpm test:live` (read-only, dev PC only) passed for markeye and especia. CI green on main at `6b864ff`.
+- Done: OAuth app check (2026-12-03): both apps give a 30 day token, viewer is `Workspace Router`.
 - Left: unit tests per action (from T01), sandbox test T10 (max 5 issues), two-way test after T11, MCP test after T13.
 
 ## Ideas to add later

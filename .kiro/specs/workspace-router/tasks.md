@@ -5,7 +5,7 @@ One task = one Linear issue = one PR where possible. Linear ids go in `.kiro/ste
 ## Phase 1: one-way sync to a test client, on Render
 - [x] T01 Repo scaffold: package, tsconfig strict, biome, vitest, CI (gitleaks, lint, types, tests, dash check, codemap check, env name check), `scripts/codemap.ts`, `.env.example`, pre-commit · infra
 - [x] T02 Registry: `config/workspaces.yaml` and `config/guardrails.yaml` loaders with zod, fail closed · R1 R2 · skill: registry
-- [ ] T03 Linear service: one client per workspace behind LinearPort, rate limit back off · R2 R9 · skill: registry
+- [x] T03 Linear service: one client per workspace behind LinearPort, rate limit back off · R2 R9 · skill: registry
 - [ ] T04 Database: migrations for workspaces, links, entity_map, jobs, sync_log, cursors; StorePort · R4 R14
 - [ ] T05 Webhook intake: signature and timestamp check, store job, dedupe · R3 R4 · skill: intake
 - [ ] T06 Link: `client:<slug>` label proposal, operator confirm, create mirror project, first copy within caps · R5 R6 R7 · skill: link

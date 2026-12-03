@@ -13,11 +13,11 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 | 0 | Docs and steering set up | none | DONE 2026-12-03: steering, spec, skills, build.md, README, CONTEXT, runbooks pushed to main of `niihhhall/linear-router` (private). Linear project and 21 issues created |
 | 1 | T01 Repo scaffold | MARKEYE-174 | DONE 2026-12-03: PR 1 merged by operator as `d3cbbc3`, CI green on main. Tested: lint, types, 31 unit tests, dash, code map and env checks. Open edge: no local gitleaks pre-commit hook (gitleaks not installed on the PC); CI runs it |
 | 2 | T02 Registry | MARKEYE-175 | DONE 2026-12-03: PR 2 merged by operator as `d029931`, CI green on main. Tested: 45 new unit tests (76 total); real `.env` check: both keys found, test mode blocks markeye and allows especia |
-| 3 | T03 Linear service | MARKEYE-176 | IN REVIEW 2026-12-03: PR 3 open, CI green, live check passed. Waits on operator merge |
+| 3 | T03 Linear service | MARKEYE-176 | DONE 2026-12-03: PR 3 merged by operator as `6b864ff`, CI green on main. Tested: 28 new unit tests (104 total), `pnpm test:live` read-only: each key opens its own workspace. Fixed: SDK dropped the key with a custom fetch |
 | 4 | T04 Database | MARKEYE-177 | |
 | 5 | T05 Webhook intake | MARKEYE-178 | |
 | 6 | T06 Link | MARKEYE-179 | |
-| 6a | Router identity for the echo guard | MARKEYE-197 | DISCOVERED 2026-12-03 in T03 live check: both keys act as the operator, so the actor echo guard would skip his own changes. DECIDED 2026-12-03: option 1, one Linear OAuth app `Workspace Router` per workspace, client credentials token (app actor, 30 days, no refresh). Waits on operator to create the apps and fill `LINEAR_CLIENT_ID_<SLUG>` and `LINEAR_CLIENT_SECRET_<SLUG>` in `.env`. Then a code PR. Blocks T07 |
+| 6a | Router identity for the echo guard | MARKEYE-197 | DISCOVERED 2026-12-03 in T03 live check: both keys act as the operator, so the actor echo guard would skip his own changes. DECIDED 2026-12-03: option 1, one Linear OAuth app `Workspace Router` per workspace, client credentials token (app actor, 30 days, no refresh). Apps created in Markeye and Especia, both checked 2026-12-03 (viewer `Workspace Router`, app user). NEXT: code PR to switch the Linear service to app tokens. Blocks T07 |
 | 7 | T07 Issue sync out | MARKEYE-180 | Blocked by MARKEYE-197 |
 | 8 | T08 Comment sync out and privacy | MARKEYE-181 | |
 | 9 | T09 Render deploy | MARKEYE-182 | Needs Render access |
