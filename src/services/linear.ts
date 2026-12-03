@@ -30,9 +30,11 @@ import {
   AuthError,
   GuardrailError,
   LinearError,
+  MappingError,
   RateLimitError,
   RouterError,
 } from "../domain/errors.js";
+import type { ClientContext, HubIssue } from "../domain/mapping.js";
 import type { Registry } from "../domain/registry.js";
 
 export interface LinearServiceOptions {
@@ -67,6 +69,93 @@ const PROJECT_ISSUES =
   "query RouterProjectIssues($id: ID!, $after: String) { projects(filter: { id: { eq: $id } }, first: 1) { nodes { issues(first: 100, after: $after) { nodes { id identifier title updatedAt state { type } labels(first: 20) { nodes { name } } } pageInfo { hasNextPage endCursor } } } } }";
 const TEAMS = "query RouterTeams { teams(first: 100) { nodes { id key name } } }";
 const PROJECT_CREATE = `mutation RouterProjectCreate($name: String!, $teamIds: [String!]!) { projectCreate(input: { name: $name, teamIds: $teamIds }) { success project { ${PROJECT_FIELDS} } } }`;
+
+const ISSUE_BY_ID =
+  "query RouterIssue($id: ID!) { issues(filter: { id: { eq: $id } }, includeArchived: true, first: 1) { nodes { id identifier title description priority estimate dueDate updatedAt archivedAt trashed state { name type } project { id } parent { id } assignee { email } labels(first: 50) { nodes { name } } } } }";
+const TEAM_CONTEXT =
+  "query RouterTeamContext($id: ID!) { teams(filter: { id: { eq: $id } }, first: 1) { nodes { issueEstimationType states(first: 100) { nodes { id name type position } } } } }";
+const TEAM_LABELS =
+  "query RouterTeamLabels($id: ID!) { issueLabels(first: 250, filter: { or: [{ team: { id: { eq: $id } } }, { team: { null: true } }] }) { nodes { id name isGroup } } }";
+const MEMBERS = "query RouterMembers { users(first: 250) { nodes { id email active } } }";
+const ISSUE_CREATE =
+  "mutation RouterIssueCreate($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier } } }";
+const ISSUE_UPDATE =
+  "mutation RouterIssueUpdate($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }";
+const LABEL_CREATE =
+  "mutation RouterLabelCreate($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { success issueLabel { id name } } }";
+const COMMENT_CREATE =
+  "mutation RouterCommentCreate($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id } } }";
+
+const IssueData = z.object({
+  issues: z.object({
+    nodes: z.array(
+      z.object({
+        id: z.string().min(1),
+        identifier: z.string(),
+        title: z.string(),
+        description: z.string().nullable(),
+        priority: z.number(),
+        estimate: z.number().nullable(),
+        dueDate: z.string().nullable(),
+        updatedAt: z.string(),
+        archivedAt: z.string().nullable(),
+        trashed: z.boolean().nullable(),
+        state: z.object({ name: z.string(), type: z.string() }),
+        project: z.object({ id: z.string() }).nullable(),
+        parent: z.object({ id: z.string() }).nullable(),
+        assignee: z.object({ email: z.string().nullable() }).nullable(),
+        labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
+      }),
+    ),
+  }),
+});
+
+const TeamContextData = z.object({
+  teams: z.object({
+    nodes: z.array(
+      z.object({
+        issueEstimationType: z.string(),
+        states: z.object({
+          nodes: z.array(
+            z.object({ id: z.string(), name: z.string(), type: z.string(), position: z.number() }),
+          ),
+        }),
+      }),
+    ),
+  }),
+});
+
+const LabelsData = z.object({
+  issueLabels: z.object({
+    nodes: z.array(z.object({ id: z.string(), name: z.string(), isGroup: z.boolean() })),
+  }),
+});
+
+const MembersData = z.object({
+  users: z.object({
+    nodes: z.array(z.object({ id: z.string(), email: z.string().nullable(), active: z.boolean() })),
+  }),
+});
+
+const IssueCreateData = z.object({
+  issueCreate: z.object({
+    success: z.boolean(),
+    issue: z.object({ id: z.string(), identifier: z.string() }).nullable(),
+  }),
+});
+const IssueUpdateData = z.object({ issueUpdate: z.object({ success: z.boolean() }) });
+const LabelCreateData = z.object({
+  issueLabelCreate: z.object({
+    success: z.boolean(),
+    issueLabel: z.object({ id: z.string(), name: z.string() }).nullable(),
+  }),
+});
+const CommentCreateData = z.object({
+  commentCreate: z.object({
+    success: z.boolean(),
+    comment: z.object({ id: z.string() }).nullable(),
+  }),
+});
 
 const DEFAULT_MAX_ISSUES = 1000;
 
@@ -446,6 +535,127 @@ export function createLinearPorts(
               throw new LinearError(`Linear did not create the project in workspace "${slug}"`);
             }
             return toProject(project);
+          },
+          { write: true },
+        );
+      },
+
+      getIssue: (issueId) =>
+        run("issue.get", async (): Promise<HubIssue | null> => {
+          const n = read(IssueData, await graphql(ISSUE_BY_ID, { id: issueId }), "issue.get").issues
+            .nodes[0];
+          if (!n) return null;
+          return {
+            id: n.id,
+            identifier: n.identifier,
+            title: n.title,
+            description: n.description,
+            priority: n.priority,
+            estimate: n.estimate,
+            dueDate: n.dueDate,
+            state: n.state,
+            labelNames: n.labels.nodes.map((l) => l.name),
+            assigneeEmail: n.assignee?.email ?? null,
+            parentId: n.parent?.id ?? null,
+            projectId: n.project?.id ?? null,
+            updatedAt: n.updatedAt,
+            archivedAt: n.archivedAt,
+            trashed: n.trashed === true,
+          };
+        }),
+
+      getTeamContext: (teamId) =>
+        run("team.context", async (): Promise<ClientContext> => {
+          const team = read(
+            TeamContextData,
+            await graphql(TEAM_CONTEXT, { id: teamId }),
+            "team.context",
+          ).teams.nodes[0];
+          if (!team) throw new MappingError(`team ${teamId} was not found in workspace "${slug}"`);
+          const labels = read(
+            LabelsData,
+            await graphql(TEAM_LABELS, { id: teamId }),
+            "team.labels",
+          );
+          const members = read(MembersData, await graphql(MEMBERS), "team.members");
+          return {
+            states: team.states.nodes,
+            labels: labels.issueLabels.nodes
+              .filter((l) => !l.isGroup)
+              .map((l) => ({ id: l.id, name: l.name })),
+            usesEstimates: team.issueEstimationType !== "notUsed",
+            members: members.users.nodes
+              .filter((u) => u.active && u.email)
+              .map((u) => ({ id: u.id, email: u.email ?? "" })),
+          };
+        }),
+
+      createIssue: async (input) => {
+        registry.assertWriteAllowed(slug);
+        return run(
+          "issue.create",
+          async () => {
+            const r = read(
+              IssueCreateData,
+              await graphql(ISSUE_CREATE, { input }),
+              "issue.create",
+            ).issueCreate;
+            if (!r.success || !r.issue)
+              throw new LinearError(`Linear did not create the issue in workspace "${slug}"`);
+            return r.issue;
+          },
+          { write: true },
+        );
+      },
+
+      updateIssue: async (issueId, input) => {
+        registry.assertWriteAllowed(slug);
+        await run(
+          "issue.update",
+          async () => {
+            const r = read(
+              IssueUpdateData,
+              await graphql(ISSUE_UPDATE, { id: issueId, input }),
+              "issue.update",
+            );
+            if (!r.issueUpdate.success)
+              throw new LinearError(`Linear did not update the issue in workspace "${slug}"`);
+          },
+          { write: true },
+        );
+      },
+
+      createIssueLabel: async (input) => {
+        registry.assertWriteAllowed(slug);
+        return run(
+          "label.create",
+          async () => {
+            const r = read(
+              LabelCreateData,
+              await graphql(LABEL_CREATE, { input }),
+              "label.create",
+            ).issueLabelCreate;
+            if (!r.success || !r.issueLabel)
+              throw new LinearError(`Linear did not create the label in workspace "${slug}"`);
+            return r.issueLabel;
+          },
+          { write: true },
+        );
+      },
+
+      createComment: async (input) => {
+        registry.assertWriteAllowed(slug);
+        return run(
+          "comment.create",
+          async () => {
+            const r = read(
+              CommentCreateData,
+              await graphql(COMMENT_CREATE, { input }),
+              "comment.create",
+            ).commentCreate;
+            if (!r.success || !r.comment)
+              throw new LinearError(`Linear did not create the comment in workspace "${slug}"`);
+            return r.comment;
           },
           { write: true },
         );

@@ -5,6 +5,8 @@
  * need (issues in T07, comments in T08).
  */
 
+import type { ClientContext, HubIssue, IssueWrite } from "../domain/mapping.js";
+
 /** Who the router is in one workspace. `userId` is the router's own API user (echo guard, R13). */
 export interface LinearViewer {
   userId: string;
@@ -55,7 +57,21 @@ export interface LinearPort {
   listTeams(): Promise<LinearTeam[]>;
   /** Write. Blocked by test mode for workspaces without `test: true` (R19). */
   createProject(input: { name: string; teamId: string }): Promise<LinearProject>;
+
+  /** One issue with the fields the mapping needs, archived included; null when it does not exist. */
+  getIssue(issueId: string): Promise<HubIssue | null>;
+  /** States, labels (team and workspace, no groups), estimate setting and active members. */
+  getTeamContext(teamId: string): Promise<ClientContext>;
+
+  /** Writes below are blocked by test mode for workspaces without `test: true` (R19). */
+  createIssue(input: IssueCreateInput): Promise<{ id: string; identifier: string }>;
+  updateIssue(issueId: string, input: IssueUpdateInput): Promise<void>;
+  createIssueLabel(input: { teamId: string; name: string }): Promise<{ id: string; name: string }>;
+  createComment(input: { issueId: string; body: string }): Promise<{ id: string }>;
 }
+
+export type IssueCreateInput = IssueWrite & { teamId: string; projectId: string };
+export type IssueUpdateInput = Partial<IssueWrite & { projectId: string }>;
 
 export interface LinearPorts {
   /** The port for one workspace. Unknown workspace or missing key: ConfigError (R2). */
