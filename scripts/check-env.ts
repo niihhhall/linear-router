@@ -7,9 +7,8 @@
 
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { parse } from "yaml";
-import { z } from "zod";
 import { STATIC_ENV_NAMES } from "../src/domain/env-names.js";
+import { parseWorkspaces } from "../src/domain/registry.js";
 
 export interface EnvLine {
   name: string;
@@ -31,19 +30,9 @@ export function parseEnvExample(text: string): EnvLine[] {
   return lines;
 }
 
-const WorkspacesFile = z.object({
-  workspaces: z.array(
-    z.object({
-      api_key_env: z.string().min(1),
-      webhook_secret_env: z.string().min(1),
-    }),
-  ),
-});
-
-/** Env names of every workspace key and webhook secret, in file order. */
+/** Env names of every workspace key and webhook secret, in file order. Uses the registry rules. */
 export function workspaceEnvNames(workspacesYaml: string): string[] {
-  const file = WorkspacesFile.parse(parse(workspacesYaml));
-  return file.workspaces.flatMap((w) => [w.api_key_env, w.webhook_secret_env]);
+  return parseWorkspaces(workspacesYaml).flatMap((w) => [w.apiKeyEnv, w.webhookSecretEnv]);
 }
 
 /** Returns a list of problems. An empty list means the check passed. */

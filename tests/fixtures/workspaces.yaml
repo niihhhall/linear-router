@@ -1,0 +1,17 @@
+# Test registry: one hub, one test client, one real client.
+workspaces:
+  - slug: markeye
+    role: hub
+    api_key_env: LINEAR_KEY_MARKEYE
+    webhook_secret_env: LINEAR_WEBHOOK_SECRET_MARKEYE
+    test: false
+  - slug: acme
+    role: client
+    api_key_env: LINEAR_KEY_ACME
+    webhook_secret_env: LINEAR_WEBHOOK_SECRET_ACME
+    test: true
+  - slug: beta-co
+    role: client
+    api_key_env: LINEAR_KEY_BETA_CO
+    webhook_secret_env: LINEAR_WEBHOOK_SECRET_BETA_CO
+    test: false
