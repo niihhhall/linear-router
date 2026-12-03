@@ -15,6 +15,7 @@
 import type { IssueUpdateInput, LinearPort, LinearPorts } from "../adapters/linear-port.js";
 import type { LogPort } from "../adapters/log-port.js";
 import type { EntityMapping, Link, StorePort } from "../adapters/store-port.js";
+import { commitLinksToAdd } from "../domain/commit-links.js";
 import { matchCycle } from "../domain/cycles.js";
 import { matchesLastWrite } from "../domain/echo.js";
 import { GuardrailError, MappingError } from "../domain/errors.js";
@@ -147,6 +148,59 @@ const stateOf = (ctx: ClientContext, stateId: string): { name: string; type: str
 };
 
 export async function syncIssueOut(input: SyncIssueInput, deps: SyncDeps): Promise<SyncResult> {
+  const result = await syncIssueOutCore(input, deps);
+  const shared = ["created", "updated", "unchanged"].includes(result.outcome);
+  if (shared && result.clientIssueId) {
+    const added = await copyCommitLinks(input, result.clientIssueId, deps);
+    if (added > 0) {
+      return {
+        ...result,
+        outcome: result.outcome === "unchanged" ? "updated" : result.outcome,
+        writes: result.writes + added,
+      };
+    }
+  }
+  return result;
+}
+
+/**
+ * Commit links (T21, R25): GitHub commit links of the client's listed hub repos go to the copy with
+ * the client repo address, once each. PR links and other repos are never copied. No repos listed
+ * for the client: nothing is read.
+ */
+async function copyCommitLinks(
+  input: SyncIssueInput,
+  clientIssueId: string,
+  deps: SyncDeps,
+): Promise<number> {
+  const link = await deps.store.getLink(input.linkId);
+  if (!link) return 0;
+  const pairs = deps.registry.get(link.clientSlug).github ?? [];
+  if (pairs.length === 0) return 0;
+  const hubLinks = await deps.ports
+    .forWorkspace(deps.registry.hub().slug)
+    .listIssueLinks(input.hubIssueId);
+  if (commitLinksToAdd(hubLinks, [], pairs).length === 0) return 0;
+  const clientPort = deps.ports.forWorkspace(link.clientSlug);
+  const existing = (await clientPort.listIssueLinks(clientIssueId)).map((l) => l.url);
+  const add = commitLinksToAdd(hubLinks, existing, pairs);
+  if (add.length === 0) return 0;
+  const now = deps.now ?? (() => new Date());
+  await checkWriteCaps(deps.store, deps.guardrails, link.clientSlug, add.length, now());
+  for (const l of add) {
+    await clientPort.createIssueLink({ issueId: clientIssueId, url: l.url, title: l.title });
+    await deps.store.appendLog({
+      jobId: input.jobId ?? null,
+      linkId: link.id,
+      step: "write.link.create",
+      result: "ok",
+    });
+  }
+  deps.log.info("sync.commit_links", { linkId: link.id, clientIssueId, added: add.length });
+  return add.length;
+}
+
+async function syncIssueOutCore(input: SyncIssueInput, deps: SyncDeps): Promise<SyncResult> {
   const link = await deps.store.getLink(input.linkId);
   if (!link) throw new GuardrailError(`link ${input.linkId} does not exist`);
   const c = makeCtx(link, deps, input.jobId);

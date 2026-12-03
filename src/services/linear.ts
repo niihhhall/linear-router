@@ -135,6 +135,27 @@ const DOCUMENT_UPDATE =
 const TEAM_CYCLES =
   "query RouterTeamCycles($id: ID!) { teams(filter: { id: { eq: $id } }, first: 1) { nodes { cyclesEnabled } } cycles(filter: { team: { id: { eq: $id } } }, first: 250) { nodes { id name number startsAt endsAt } } }";
 
+// Phase 4 (T21).
+const ISSUE_LINKS =
+  "query RouterIssueLinks($id: ID!) { issues(filter: { id: { eq: $id } }, includeArchived: true, first: 1) { nodes { attachments(first: 100) { nodes { url title } } } } }";
+const LINK_CREATE =
+  "mutation RouterLinkCreate($input: AttachmentCreateInput!) { attachmentCreate(input: $input) { success attachment { id } } }";
+const IssueLinksData = z.object({
+  issues: z.object({
+    nodes: z.array(
+      z.object({
+        attachments: z.object({ nodes: z.array(z.object({ url: z.string(), title: z.string() })) }),
+      }),
+    ),
+  }),
+});
+const LinkCreateData = z.object({
+  attachmentCreate: z.object({
+    success: z.boolean(),
+    attachment: z.object({ id: z.string() }).nullable(),
+  }),
+});
+
 const Success = (key: string) => z.object({ [key]: z.object({ success: z.boolean() }) });
 const ProjectDetailsData = z.object({
   projects: z.object({
@@ -1011,6 +1032,31 @@ export function createLinearPorts(
             );
             if (!r.documentUpdate?.success)
               throw new LinearError(`Linear did not update the document in workspace "${slug}"`);
+          },
+          { write: true },
+        );
+      },
+
+      listIssueLinks: (issueId) =>
+        run("issue.links", async () => {
+          const n = read(IssueLinksData, await graphql(ISSUE_LINKS, { id: issueId }), "issue.links")
+            .issues.nodes[0];
+          return n ? n.attachments.nodes : [];
+        }),
+
+      createIssueLink: async (input) => {
+        await assertWrite(async () => [await issueProject(input.issueId)]);
+        return run(
+          "link.create",
+          async () => {
+            const r = read(
+              LinkCreateData,
+              await graphql(LINK_CREATE, { input }),
+              "link.create",
+            ).attachmentCreate;
+            if (!r.success || !r.attachment)
+              throw new LinearError(`Linear did not add the link in workspace "${slug}"`);
+            return { id: r.attachment.id };
           },
           { write: true },
         );

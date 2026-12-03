@@ -97,6 +97,11 @@ export interface LinearPort {
    * team's cycle schedule (the API has no cycle create), and the router never changes them.
    */
   listTeamCycles(teamId: string): Promise<TeamCycles>;
+
+  /** Links (attachments) on one issue (T21). */
+  listIssueLinks(issueId: string): Promise<{ url: string; title: string }[]>;
+  /** Write. Adds one link to an issue (T21). Follows test mode and the hub `Router Test` rule. */
+  createIssueLink(input: { issueId: string; url: string; title: string }): Promise<{ id: string }>;
 }
 
 export interface ProjectStatus {

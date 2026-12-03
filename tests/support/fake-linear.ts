@@ -38,6 +38,8 @@ export interface FakeWorkspace {
   documents?: Record<string, LinearDocument>;
   /** Cycles by team id (T23). */
   cycles?: Record<string, TeamCycles>;
+  /** Issue links (attachments) by issue id (T21). Writes add to them. */
+  links?: Record<string, { url: string; title: string }[]>;
 }
 
 export type FakeWrite =
@@ -61,6 +63,12 @@ export type FakeWrite =
       kind: "updateDocument";
       id: string;
       input: { title?: string; content?: string };
+    }
+  | {
+      slug: string;
+      kind: "createIssueLink";
+      input: { issueId: string; url: string; title: string };
+      id: string;
     };
 
 export interface FakeLinear extends LinearPorts {
@@ -211,6 +219,18 @@ export function fakeLinear(world: Record<string, FakeWorkspace>): FakeLinear {
       },
       listTeamCycles: async (teamId) =>
         structuredClone(ws.cycles?.[teamId] ?? { cyclesEnabled: false, cycles: [] }),
+      listIssueLinks: async (issueId) => structuredClone(ws.links?.[issueId] ?? []),
+      createIssueLink: async (input) => {
+        maybeFail("createIssueLink");
+        const id = next(`${slug}-link`);
+        writes.push({ slug, kind: "createIssueLink", input: { ...input }, id });
+        if (ws.links) {
+          const list = ws.links[input.issueId] ?? [];
+          list.push({ url: input.url, title: input.title });
+          ws.links[input.issueId] = list;
+        }
+        return { id };
+      },
     };
   };
   return {
