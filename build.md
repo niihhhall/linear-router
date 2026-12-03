@@ -3,7 +3,7 @@
 Last updated: 2026-12-03.
 
 ## What we build now
-T01 repo scaffold (PR 1), T02 registry (PR 2) and T03 Linear service (PR 3) are done. The router reads the workspace list and safety limits, fails closed on a missing workspace or key, and talks to Linear per workspace with rate limit back off. Next: switch the router to the Linear OAuth app `Workspace Router` in each workspace (MARKEYE-197), so its writes do not look like the operator.
+T01 repo scaffold (PR 1), T02 registry (PR 2) and T03 Linear service (PR 3) are done. The router reads the workspace list and safety limits, fails closed on a missing workspace or key, and talks to Linear per workspace with rate limit back off. The router now acts as the Linear OAuth app `Workspace Router` in each workspace (MARKEYE-197, PR 4), so its writes never look like the operator. Next code task: T04 database (links, matching ids, jobs, sync log).
 
 ## What it does (plain words)
 1. You work in Markeye as usual.
@@ -30,6 +30,7 @@ T01 repo scaffold (PR 1), T02 registry (PR 2) and T03 Linear service (PR 3) are 
 - Done: T02 unit tests (45 more, 76 total): registry rules (one hub, unique slugs, no shared env names), fail closed on unknown workspace or empty key or secret, no key value in errors, test mode values and write block, guardrail limits (tighten only), config loader. CI green on main at `d029931`. Real `.env` check passed (presence only).
 - Done: T03 unit tests (28 more, 104 total): wait times from Linear headers, retries, error mapping, per workspace key and rate limit state. `pnpm test:live` (read-only, dev PC only) passed for markeye and especia. CI green on main at `6b864ff`.
 - Done: OAuth app check (2026-12-03): both apps give a 30 day token, viewer is `Workspace Router`.
+- Done: MARKEYE-197 unit tests (14 more, 118 total): app token request, reuse, renew before expiry and after a 401, shared request for parallel calls, token errors with fix hints, no secret or token in errors. `pnpm test:live` passed (both workspaces act as the app). CI green on main at `9aa2118`.
 - Left: unit tests per action (from T01), sandbox test T10 (max 5 issues), two-way test after T11, MCP test after T13.
 
 ## Ideas to add later
