@@ -4,7 +4,7 @@
  *
  * Jobs: `RouterCopyIssue` (from a confirmed link), hub `Issue` webhooks (create, update, remove, and
  * a move between projects), hub `Project` webhooks (the `client:<slug>` label trigger). Client side
- * webhooks and comments are skipped until T11 and T08. A hub webhook made by the router's own app
+ * webhooks are skipped until T11. Hub `Comment` webhooks copy or hide comments (T08). A hub webhook made by the router's own app
  * user is skipped (echo guard, R13).
  *
  * Errors: a rate limit or a Linear error is tried again after 1, 5 and 15 minutes, then the job
@@ -13,6 +13,7 @@
 
 import { z } from "zod";
 import { COPY_ISSUE_JOB, type LinkDeps, onHubProjectChanged } from "../actions/link.js";
+import { type CommentOutcome, syncCommentOut } from "../actions/sync-comment.js";
 import { type SyncDeps, type SyncOutcome, syncIssueOut } from "../actions/sync-issue.js";
 import type { Job } from "../adapters/store-port.js";
 import {
@@ -41,9 +42,22 @@ const CopyPayload = z.object({ linkId: z.string().min(1), hubIssueId: z.string()
 
 const WebhookPayload = z.object({
   actor: z.object({ id: z.string() }).passthrough().nullish(),
-  data: z.object({ id: z.string().min(1), projectId: z.string().nullish() }).passthrough(),
+  data: z
+    .object({
+      id: z.string().min(1),
+      projectId: z.string().nullish(),
+      issueId: z.string().nullish(),
+    })
+    .passthrough(),
   updatedFrom: z.object({ projectId: z.string().nullish() }).passthrough().nullish(),
 });
+
+const COMMENT_SKIPS: readonly CommentOutcome[] = [
+  "unchanged",
+  "skipped_internal",
+  "skipped_no_mirror",
+  "skipped_not_linked",
+];
 
 const SKIPPED_OUTCOMES: readonly SyncOutcome[] = [
   "skipped_internal",
@@ -75,13 +89,23 @@ async function handle(job: Job, deps: WorkerDeps): Promise<Handled> {
   }
 
   if (job.sourceSlug !== hubSlug) return { status: "skipped", outcome: "client_side_later" };
-  if (job.type === "Comment") return { status: "skipped", outcome: "comments_later" };
-  if (job.type !== "Issue" && job.type !== "Project")
+
+  if (job.type !== "Issue" && job.type !== "Project" && job.type !== "Comment") {
     return { status: "skipped", outcome: "not_handled" };
+  }
 
   const p = read(WebhookPayload, job.payload, job.type);
   const hub = await deps.store.getWorkspace(hubSlug);
   if (hub && p.actor?.id === hub.routerUserId) return { status: "skipped", outcome: "echo" };
+
+  if (job.type === "Comment") {
+    if (!p.data.issueId) return { status: "skipped", outcome: "not_on_issue" };
+    const r = await syncCommentOut(
+      { hubCommentId: p.data.id, hubIssueId: p.data.issueId, jobId: job.id },
+      deps,
+    );
+    return { status: COMMENT_SKIPS.includes(r.outcome) ? "skipped" : "done", outcome: r.outcome };
+  }
 
   if (job.type === "Project") {
     const r = await onHubProjectChanged({ projectId: p.data.id }, deps);

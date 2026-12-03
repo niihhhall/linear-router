@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { COPY_ISSUE_JOB } from "../../src/actions/link.js";
+import type { LinearComment } from "../../src/adapters/linear-port.js";
 import type { Link, StorePort } from "../../src/adapters/store-port.js";
 import { MappingError, RateLimitError } from "../../src/domain/errors.js";
 import type { Guardrails } from "../../src/domain/guardrails.js";
@@ -57,18 +58,21 @@ describe("worker (T07)", () => {
   let deps: WorkerDeps;
   let link: Link;
   let hubIssues: Record<string, HubIssue>;
+  let comments: Record<string, LinearComment>;
   let clock: Date;
 
   beforeEach(async () => {
     clock = new Date("2026-12-03T12:00:00.000Z");
     store = createMemoryStore();
     hubIssues = { "hub-i1": hubIssue() };
+    comments = {};
     linear = fakeLinear({
       markeye: {
         projects: [{ id: "hub-p9", name: "New one", labelNames: ["client:acme"], teams: [] }],
         issues: { "hub-p9": [] },
         teams: [],
         fullIssues: hubIssues,
+        comments,
       },
       acme: {
         projects: [],
@@ -199,11 +203,50 @@ describe("worker (T07)", () => {
     });
   });
 
-  it("skips comments until T08", async () => {
+  it("copies a hub comment on a mirrored issue (T08)", async () => {
+    await webhook("w8a", "markeye", "Issue", "create", {
+      data: { id: "hub-i1", projectId: "hub-p1" },
+    });
+    await processNextJob(deps);
+    comments.k1 = {
+      id: "k1",
+      body: "Hello",
+      issueId: "hub-i1",
+      authorName: "Nihal",
+      updatedAt: "2026-12-03T10:00:00.000Z",
+    };
     await webhook("w9", "markeye", "Comment", "create", { data: { id: "k1", issueId: "hub-i1" } });
+    expect(await processNextJob(deps)).toMatchObject({ status: "done", outcome: "created" });
+    expect(linear.writes.at(-1)).toMatchObject({
+      kind: "createComment",
+      input: { body: "From Nihal:\n\nHello" },
+    });
+  });
+
+  it("hides the mirror comment on a remove webhook (T08)", async () => {
+    await webhook("w9a", "markeye", "Issue", "create", {
+      data: { id: "hub-i1", projectId: "hub-p1" },
+    });
+    await processNextJob(deps);
+    comments.k1 = {
+      id: "k1",
+      body: "Hello",
+      issueId: "hub-i1",
+      authorName: "Nihal",
+      updatedAt: "2026-12-03T10:00:00.000Z",
+    };
+    await webhook("w9b", "markeye", "Comment", "create", { data: { id: "k1", issueId: "hub-i1" } });
+    await processNextJob(deps);
+    delete comments.k1;
+    await webhook("w9c", "markeye", "Comment", "remove", { data: { id: "k1", issueId: "hub-i1" } });
+    expect(await processNextJob(deps)).toMatchObject({ status: "done", outcome: "redacted" });
+  });
+
+  it("skips a comment webhook without an issue", async () => {
+    await webhook("w9d", "markeye", "Comment", "create", { data: { id: "k2" } });
     expect(await processNextJob(deps)).toMatchObject({
       status: "skipped",
-      outcome: "comments_later",
+      outcome: "not_on_issue",
     });
   });
 
