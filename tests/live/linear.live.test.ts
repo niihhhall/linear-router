@@ -38,6 +38,7 @@ describe("live: Linear viewer per workspace", () => {
         const ctx = await port.getTeamContext(first.id);
         expect(ctx.states.some((s) => s.type === "canceled")).toBe(true);
         expect(await port.getIssue("00000000-0000-4000-8000-000000000000")).toBeNull();
+        expect(await port.getComment("00000000-0000-4000-8000-000000000000")).toBeNull();
         console.log(
           `${workspace.slug}/${first.key}: ${ctx.states.length} states, ${ctx.labels.length} labels, ${ctx.members.length} members, estimates ${ctx.usesEstimates}`,
         );
