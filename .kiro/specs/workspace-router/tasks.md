@@ -17,6 +17,8 @@ One task = one Linear issue = one PR where possible. Linear ids go in `.kiro/ste
 ## Phase 2: two-way sync
 - [ ] T11 Sync back for issues and comments, echo guard, conflict rule · R12 R13 R14 · skill: sync
 - [ ] T12 Project status, description and milestones both ways · R15 · skill: sync
+- [ ] T22 Documents sync: project documents both ways, `[internal]` title stays in the hub, delete becomes `[Removed]` · R26 · skill: sync
+- [ ] T23 Cycles sync: matching client team cycle by name and dates, mirror issue put in it · R27 · skill: sync
 
 ## Phase 3: MCP router for Kiro
 - [ ] T13 MCP server (stdio) with pass-through tools per workspace · R16 · skill: mcp-router

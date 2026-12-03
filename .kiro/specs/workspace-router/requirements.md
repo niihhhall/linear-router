@@ -26,6 +26,8 @@ EARS form. Tasks and code comments cite these ids.
 - R13 Echo guard: THE SYSTEM SHALL skip a webhook made by the router's own API user or matching the last written content hash for that link.
 - R14 Conflict: WHEN both sides change the same field, THE SYSTEM SHALL keep the newest `updatedAt` and write the conflict to the sync log.
 - R15 Project details: WHEN a linked project's status, description or milestones change, THE SYSTEM SHALL copy them to the other side.
+- R26 Documents: WHEN a document in a linked project is created or changed, THE SYSTEM SHALL copy its title and content to the mirror project, SHALL NOT copy a document whose title starts with `[internal]`, and SHALL mark a deleted document as removed instead of deleting the copy.
+- R27 Cycles: WHEN a mirrored issue is in a hub cycle, THE SYSTEM SHALL put the mirror issue in a client team cycle with the same name, start and end date, creating that cycle when it is missing, and SHALL NOT change team cycle settings.
 
 ## MCP router (Phase 3)
 - R16 Any workspace: THE SYSTEM SHALL offer MCP tools that take a `workspace` slug (or a repo path resolved by the registry) and act in that workspace only.

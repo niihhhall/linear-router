@@ -16,14 +16,14 @@ Setup only. Docs, steering files and the spec are written. No code yet. Next cod
 
 ## What is left
 - Phase 1 (T01 to T10): scaffold, registry, Linear service, database, webhook intake, linking, issue and comment sync out, Render deploy, sandbox test.
-- Phase 2 (T11 to T12): two-way sync, project details and milestones.
+- Phase 2 (T11 to T12, T22, T23): two-way sync, project details and milestones, project documents, cycles.
 - Phase 3 (T13 to T15): MCP router for Kiro, local and hosted.
 - Phase 4 (T16 to T19): catch-up job, alerts, add-client command, first real client.
 - Phase 4b (T20 to T21): your repo copies itself to the client's GitHub repo on each push to main, and commit links show on the client's Linear issues. Runbook: `docs/github-mirror.md`.
 
 ## Future build
 - Each new client: run one add-client command, add one line to `config/workspaces.yaml`, set two env vars on Render.
-- Possible later: a small web page that shows link health; sync of documents and cycles; other hubs besides Markeye.
+- Possible later: a small web page that shows link health; other hubs besides Markeye.
 
 ## Tests
 - Done: none.

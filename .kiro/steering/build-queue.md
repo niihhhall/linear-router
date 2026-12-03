@@ -23,6 +23,8 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 | 10 | T10 Sandbox test | MARKEYE-183 | Test workspace: Especia |
 | 11 | T11 Sync back | MARKEYE-184 | Phase 2 |
 | 12 | T12 Project details and milestones | MARKEYE-185 | Phase 2 |
+| 12a | T22 Documents sync | MARKEYE-195 | Phase 2. Added by operator 2026-12-03 |
+| 12b | T23 Cycles sync | MARKEYE-196 | Phase 2. Added by operator 2026-12-03 |
 | 13 | T13 MCP server | MARKEYE-186 | Phase 3 |
 | 14 | T14 MCP link tools | MARKEYE-187 | Phase 3 |
 | 15 | T15 Hosted MCP | MARKEYE-188 | Phase 3 |

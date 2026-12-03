@@ -47,11 +47,15 @@ Every action: `run(job: Job, ctx: Ctx) -> StepResult { ok, writes, skipped?, err
 | Attachments | Copy links only, not files |
 | Sub-issues | Copy with parent link if the parent is mirrored |
 | Delete or archive | Mirror goes to Canceled plus a comment (R11) |
+| Project documents | Title and content (T22, R26). Title starting `[internal]`: not copied. Delete: title prefix `[Removed]` plus a note at the top |
+| Cycle | Client team cycle with the same name, start and end date, created when missing (T23, R27). Team cycle settings are never changed; cycles off in the client team: MappingError |
+
+OPEN (T22): check if Linear webhooks send document events. If not, the catch-up job (T16) finds document changes.
 
 ## Data tables (Postgres)
 - `workspaces`: `slug` pk, `role` (hub, client), `linear_org_id`, `router_user_id`, `test` bool, `created_at`.
 - `links`: `id` pk, `hub_project_id`, `client_slug`, `client_team_id`, `client_project_id`, `status` (proposed, active, paused, unlinked), `confirmed_by`, `created_at`.
-- `entity_map`: `link_id`, `entity` (issue, comment, milestone, label, state), `hub_id`, `client_id`, `last_hash`, `last_written_at`, `last_written_side`. Unique (`link_id`, `entity`, `hub_id`) and (`link_id`, `entity`, `client_id`).
+- `entity_map`: `link_id`, `entity` (issue, comment, milestone, label, state, document, cycle), `hub_id`, `client_id`, `last_hash`, `last_written_at`, `last_written_side`. Unique (`link_id`, `entity`, `hub_id`) and (`link_id`, `entity`, `client_id`).
 - `jobs`: `id` pk, `delivery_id` unique, `source_slug`, `type`, `action`, `payload` jsonb, `status` (queued, running, done, failed, skipped), `attempts`, `error_class`, `created_at`, `run_after`.
 - `sync_log`: `id`, `job_id`, `link_id`, `step`, `result`, `error_class`, `conflict` jsonb (field names and timestamps only), `at`.
 - `cursors`: `link_id`, `side`, `last_seen_updated_at`.
