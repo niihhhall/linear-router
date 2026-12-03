@@ -21,5 +21,11 @@ Existing client project (R28):
 4. After `confirm: true`: save matched pairs in `entity_map` without writes, copy hub-only issues within the caps.
 
 Rules: no first sync without confirmation. Test mode: test workspaces only, max 5 issues.
-Code: `src/actions/link.ts`.
-Test: `tests/unit/link.test.ts`.
+Code: `src/domain/link-plan.ts`, `src/actions/link.ts`, `scripts/router-link.ts`.
+
+Commands:
+- `pnpm router:link preview --dry-run --hub <id or name> --client <slug> [--client-project <id or name>] [--team <KEY>]`: plan only, no database, no writes.
+- `pnpm router:link propose ...` (same flags): saves a proposed link and prints its plan and the confirm line.
+- `pnpm router:link preview <link id>`: the current plan.
+- `pnpm router:link confirm <link id> --plan <hash>`: runs that exact plan; stops if it changed.
+Test: `tests/unit/link-plan.test.ts`, `tests/unit/link.test.ts`, `tests/unit/link-cli.test.ts`, `tests/unit/linear-projects.test.ts`.

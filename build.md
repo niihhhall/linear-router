@@ -3,7 +3,7 @@
 Last updated: 2026-12-03.
 
 ## What we build now
-T01 repo scaffold (PR 1), T02 registry (PR 2) and T03 Linear service (PR 3) are done. The router reads the workspace list and safety limits, fails closed on a missing workspace or key, and talks to Linear per workspace with rate limit back off. The router now acts as the Linear OAuth app `Workspace Router` in each workspace (MARKEYE-197, PR 4), so its writes never look like the operator. T04 database (PR 5) is done: tables for workspaces, links, matching ids, jobs and the sync log, with database rules for R4 and R7. T05 webhook intake (commit `a74054b`) is done: `POST /webhooks/linear/:workspace` checks the Linear signature and the 60 second window, stores one job per delivery and answers at once; `GET /healthz`; at start the router records each workspace and its app user. Next code task: T06 link. Code goes straight to `main` (operator rule 2026-12-03), with all checks run first.
+T01 repo scaffold (PR 1), T02 registry (PR 2) and T03 Linear service (PR 3) are done. The router reads the workspace list and safety limits, fails closed on a missing workspace or key, and talks to Linear per workspace with rate limit back off. The router now acts as the Linear OAuth app `Workspace Router` in each workspace (MARKEYE-197, PR 4), so its writes never look like the operator. T04 database (PR 5) is done: tables for workspaces, links, matching ids, jobs and the sync log, with database rules for R4 and R7. T05 webhook intake (commit `a74054b`) is done: `POST /webhooks/linear/:workspace` checks the Linear signature and the 60 second window, stores one job per delivery and answers at once; `GET /healthz`; at start the router records each workspace and its app user. T06 link is done: `pnpm router:link` shows a plan (`preview --dry-run` needs no database), proposes a link, and confirms only the exact plan shown; test mode and write caps are checked before any write. Next code task: T07 issue sync out, with the worker loop. Code goes straight to `main` (operator rule 2026-12-03), with all checks run first.
 
 ## What it does (plain words)
 1. You work in Markeye as usual.
@@ -34,6 +34,8 @@ T01 repo scaffold (PR 1), T02 registry (PR 2) and T03 Linear service (PR 3) are 
 - Done: T04 tests: store contract (workspaces, job queue with dedupe, claim, retry, lease, links with R7, entity map, sync log) on memory locally and on Postgres 17 in CI; migration rules. 150 tests locally, plus 25 Postgres tests in CI. CI green on main at `b0c6d94`.
 - Done: T05 tests (36 more, 187 total locally): webhook signature and replay window, intake answers for every case, logs without content, HTTP route over raw bytes, health check, workspace bootstrap. CI green on main at `a74054b`.
 - Left for T05: a real Linear webhook end to end, after T09 gives a public URL.
+- Done: T06 tests (41 more, 243 total locally): match plan, Linear project reads and createProject (never repeated after a network error), link propose, preview and confirm, label trigger, command. Live read-only dry run of the Especia pair. CI green on main at `bb43e26`.
+- Left for T06: a real confirm against the Render database (T09), first write test in T10 (max 5 issues, operator yes).
 - Left: unit tests per action (from T01), sandbox test T10 (max 5 issues), two-way test after T11, MCP test after T13.
 
 ## Ideas to add later
