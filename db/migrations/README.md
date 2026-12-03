@@ -1,0 +1,19 @@
+# Migrations
+
+Plain SQL files, run once each in name order by `pnpm db:migrate` (`src/services/migrator.ts`). Never edit a file after it ran; add a new one.
+
+## Reserved numbers (Wave 2, set 2026-12-03)
+The Wave 1 groundwork needs no schema, so it has no migration.
+
+| Number | Lane | For |
+|---|---|---|
+| 0001 | done | `0001_init.sql` |
+| 0002 | Lane 1 | Sync back (T11), project details and milestones (T12) |
+| 0003 | Lane 2 | Documents (T22), cycles (T23) |
+| 0004 | Lane 3 | MCP (T13 to T15) |
+| 0005 | Lane 4 | Alerts, catch-up cursors, GitHub links (T16 to T21) |
+
+Rules:
+- One file per lane, named `000N_<short_name>.sql`. A lane that needs a second file takes the next free number (0006 and up) and writes it here.
+- A lane that needs no schema says so here when it lands, and its number is released.
+- The migrator refuses a file that sorts before one that already ran. Run `pnpm db:migrate` on Render only when every lower number has landed or been released. A lane that lands after a higher number already ran renames its file to the next free number.
