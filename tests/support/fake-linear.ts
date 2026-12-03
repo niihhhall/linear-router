@@ -220,6 +220,13 @@ export function fakeLinear(world: Record<string, FakeWorkspace>): FakeLinear {
       listTeamCycles: async (teamId) =>
         structuredClone(ws.cycles?.[teamId] ?? { cyclesEnabled: false, cycles: [] }),
       listIssueLinks: async (issueId) => structuredClone(ws.links?.[issueId] ?? []),
+      findIssueByIdentifier: async (identifier) => {
+        const all = { ...(ws.fullIssues ?? {}) };
+        const hit = Object.values(all).find(
+          (i) => i.identifier.toUpperCase() === identifier.toUpperCase(),
+        );
+        return hit ? { id: hit.id, identifier: hit.identifier } : null;
+      },
       createIssueLink: async (input) => {
         maybeFail("createIssueLink");
         const id = next(`${slug}-link`);

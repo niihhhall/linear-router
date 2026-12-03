@@ -18,7 +18,7 @@ import type { EntityMapping, Link, StorePort } from "../adapters/store-port.js";
 import { commitLinksToAdd } from "../domain/commit-links.js";
 import { matchCycle } from "../domain/cycles.js";
 import { matchesLastWrite } from "../domain/echo.js";
-import { GuardrailError, MappingError } from "../domain/errors.js";
+import { AuthError, GuardrailError, MappingError } from "../domain/errors.js";
 import type { Guardrails } from "../domain/guardrails.js";
 import { hasLabel } from "../domain/link-plan.js";
 import {
@@ -41,6 +41,7 @@ import {
   type TwoWayField,
 } from "../domain/two-way.js";
 import { checkWriteCaps } from "./caps.js";
+import { linkTextFor } from "./link-text.js";
 
 export interface SyncDeps {
   registry: Registry;
@@ -365,7 +366,9 @@ async function mapFor(c: Ctx, issue: HubIssue, ctx: ClientContext): Promise<Mapp
       null)
     : null;
   const cycleClientId = await clientCycleFor(c, issue);
-  return mapIssue(issue, ctx, {
+  // Issue links in the description point to the client copies (or become plain identifiers).
+  const description = await linkTextFor(issue.description, "hub", c.link, c.deps);
+  return mapIssue({ ...issue, description }, ctx, {
     internalLabel: c.deps.guardrails.internalLabel,
     parentClientId,
     ...(cycleClientId !== undefined ? { cycleClientId } : {}),
@@ -391,12 +394,41 @@ async function clientCycleFor(c: Ctx, issue: HubIssue): Promise<string | null | 
   return match.id;
 }
 
+/**
+ * Creates the labels the client team does not have yet. A team can forbid label creation (Linear
+ * answers Forbidden, an AuthError here): then the issue is copied without the missing labels,
+ * instead of failing the whole copy. The skip is logged with a count, never the label names.
+ */
 async function createMissingLabels(c: Ctx, mapped: MappedIssue): Promise<string[]> {
   const labelIds = [...mapped.write.labelIds];
+  let skipped = 0;
   for (const name of mapped.missingLabels) {
-    const label = await c.clientPort.createIssueLabel({ teamId: c.link.clientTeamId, name });
-    labelIds.push(label.id);
-    await logWrite(c, "write.label.create");
+    if (skipped > 0) {
+      skipped += 1; // the team forbids label creation: do not ask again for the next ones
+      continue;
+    }
+    try {
+      const label = await c.clientPort.createIssueLabel({ teamId: c.link.clientTeamId, name });
+      labelIds.push(label.id);
+      await logWrite(c, "write.label.create");
+    } catch (err) {
+      if (!(err instanceof AuthError)) throw err;
+      skipped += 1;
+    }
+  }
+  if (skipped > 0) {
+    await c.deps.store.appendLog({
+      jobId: c.jobId,
+      linkId: c.link.id,
+      step: "skip.label.not_allowed",
+      result: "skipped",
+      errorClass: "AuthError",
+    });
+    c.deps.log.warn("sync.labels_not_allowed", {
+      linkId: c.link.id,
+      client: c.link.clientSlug,
+      skipped,
+    });
   }
   return labelIds;
 }
@@ -413,7 +445,7 @@ function writtenClientFields(
 ): IssueFields {
   const written: IssueFields = {
     title: hub.title,
-    description: hub.description,
+    description: mapped.write.description,
     priority: hub.priority,
     estimate: ctx.usesEstimates ? hub.estimate : null,
     dueDate: hub.dueDate,
@@ -476,7 +508,8 @@ async function reconcile(
     const hubCtx = needsTeam ? await c.hubPort.getTeamContext(requireTeam(hubIssue)) : null;
     for (const f of toHub) {
       if (f === "title") hubInput.title = clientIssue.title;
-      else if (f === "description") hubInput.description = clientIssue.description;
+      else if (f === "description")
+        hubInput.description = await linkTextFor(clientIssue.description, "client", c.link, c.deps);
       else if (f === "priority") hubInput.priority = clientIssue.priority;
       else if (f === "dueDate") hubInput.dueDate = clientIssue.dueDate;
       else if (f === "estimate" && hubCtx?.usesEstimates) hubInput.estimate = clientIssue.estimate;
@@ -532,6 +565,9 @@ async function reconcile(
     for (const f of toHub) {
       if (f === "state") {
         if (hubState) hubAfter.state = hubState;
+      } else if (f === "description" && "description" in hubInput) {
+        // What the hub now holds: the client text with its links rewritten.
+        hubAfter.description = hubInput.description ?? null;
       } else if (f in hubInput) {
         (hubAfter as unknown as Record<string, unknown>)[f] = issueFields(clientIssue)[f];
       }

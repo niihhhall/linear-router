@@ -20,6 +20,7 @@ import { matchesLastWrite } from "../domain/echo.js";
 import { GuardrailError } from "../domain/errors.js";
 import { hasLabel } from "../domain/link-plan.js";
 import { checkWriteCaps } from "./caps.js";
+import { linkTextFor } from "./link-text.js";
 import { CANCELED_HASH, HUB_CLOSED_HASH, type SyncDeps } from "./sync-issue.js";
 
 export interface SyncCommentInput {
@@ -108,7 +109,10 @@ export async function syncCommentOut(
     return { outcome: "redacted", writes: 1, clientCommentId: mapping.clientId };
   }
 
-  const body = copiedCommentBody(comment.authorName, comment.body);
+  const body = copiedCommentBody(
+    comment.authorName,
+    (await linkTextFor(comment.body, "hub", link, deps)) ?? "",
+  );
   const hash = commentHash(body);
   if (mapping && matchesLastWrite(mapping, "client", hash))
     return { outcome: "unchanged", writes: 0, clientCommentId: mapping.clientId };
@@ -219,7 +223,11 @@ export async function syncCommentBack(
     return { outcome: "redacted", writes: 1, clientCommentId: input.clientCommentId };
   }
 
-  const body = clientCommentBody(comment.authorName, link.clientSlug, comment.body);
+  const body = clientCommentBody(
+    comment.authorName,
+    link.clientSlug,
+    (await linkTextFor(comment.body, "client", link, deps)) ?? "",
+  );
   const hash = commentHash(body);
   if (mapping && matchesLastWrite(mapping, "hub", hash))
     return { outcome: "unchanged", writes: 0, clientCommentId: input.clientCommentId };

@@ -1,0 +1,57 @@
+/**
+ * Rewrites issue links in text copied to the other side of a link (see `domain/issue-links.ts`).
+ *
+ * A link to an issue of the source workspace becomes a link to its copy when one exists, else the
+ * plain identifier. Workspace url keys come from Linear once per process. Reads only.
+ */
+
+import type { Link, Side } from "../adapters/store-port.js";
+import { type IdentifierMap, linkedIdentifiers, rewriteIssueLinks } from "../domain/issue-links.js";
+import type { SyncDeps } from "./sync-issue.js";
+
+const urlKeys = new Map<string, string>();
+
+async function urlKeyOf(deps: SyncDeps, slug: string): Promise<string> {
+  const known = urlKeys.get(slug);
+  if (known) return known;
+  const key = (await deps.ports.forWorkspace(slug).viewer()).urlKey;
+  urlKeys.set(slug, key);
+  return key;
+}
+
+/** Rewrites the issue links of `text`, written on `from`, for the other side of `link`. */
+export async function linkTextFor(
+  text: string | null,
+  from: Side,
+  link: Link,
+  deps: SyncDeps,
+): Promise<string | null> {
+  if (!text?.includes("linear.app/")) return text;
+  const hubSlug = deps.registry.hub().slug;
+  const fromSlug = from === "hub" ? hubSlug : link.clientSlug;
+  const toSlug = from === "hub" ? link.clientSlug : hubSlug;
+  const fromKey = await urlKeyOf(deps, fromSlug);
+  const idents = linkedIdentifiers(text, fromKey);
+  if (idents.length === 0) return text;
+  const toKey = await urlKeyOf(deps, toSlug);
+  const fromPort = deps.ports.forWorkspace(fromSlug);
+  const toPort = deps.ports.forWorkspace(toSlug);
+  const map = new Map<string, string | null>();
+  for (const ident of idents) {
+    const source = await fromPort.findIssueByIdentifier(ident);
+    const mapping = source
+      ? from === "hub"
+        ? await deps.store.findMappingByHubId(link.id, "issue", source.id)
+        : await deps.store.findMappingByClientId(link.id, "issue", source.id)
+      : null;
+    const otherId = mapping ? (from === "hub" ? mapping.clientId : mapping.hubId) : null;
+    const other = otherId ? await toPort.getIssue(otherId) : null;
+    map.set(ident, other?.identifier ?? null);
+  }
+  return rewriteIssueLinks(text, fromKey, toKey, map as IdentifierMap);
+}
+
+/** For tests: forget the cached url keys. */
+export function resetUrlKeys(): void {
+  urlKeys.clear();
+}

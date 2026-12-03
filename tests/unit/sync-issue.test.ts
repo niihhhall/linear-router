@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { type SyncDeps, syncIssueOut } from "../../src/actions/sync-issue.js";
 import type { Link, StorePort } from "../../src/adapters/store-port.js";
-import { GuardrailError, MappingError } from "../../src/domain/errors.js";
+import { AuthError, GuardrailError, MappingError } from "../../src/domain/errors.js";
 import type { Guardrails } from "../../src/domain/guardrails.js";
 import type { ClientContext, HubIssue } from "../../src/domain/mapping.js";
 import { createMemoryStore } from "../../src/services/memory-store.js";
@@ -98,6 +98,20 @@ describe("syncIssueOut (R8, R10, R11)", () => {
 
   beforeEach(async () => {
     await setup();
+  });
+
+  it("copies the issue without the missing labels when the client team forbids label creation", async () => {
+    linear.failNext(
+      "createIssueLabel",
+      new AuthError("You are not allowed to create labels in this team"),
+    );
+    const result = await run();
+    expect(result).toMatchObject({ outcome: "created" });
+    expect(linear.writes.map((w) => w.kind)).toEqual(["createIssue"]);
+    const create = linear.writes[0];
+    expect(create?.kind === "createIssue" && create.input.labelIds).toEqual(["l-bug"]);
+    const rows = await store.listLog({ linkId: link.id });
+    expect(rows.some((r) => r.step === "skip.label.not_allowed")).toBe(true);
   });
 
   it("creates the mirror in the client project with mapped fields and missing labels", async () => {

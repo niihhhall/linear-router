@@ -39,6 +39,7 @@ import {
 } from "../domain/project-sync.js";
 import { planFields } from "../domain/two-way.js";
 import { checkWriteCaps } from "./caps.js";
+import { linkTextFor } from "./link-text.js";
 import type { SyncDeps } from "./sync-issue.js";
 
 /** Router job (from MCP `resync`, T14) that runs `syncProject` from the hub for one link. */
@@ -198,8 +199,11 @@ async function planProject(
   const toClient: ProjectUpdateInput = {};
   const toHub: ProjectUpdateInput = {};
   for (const f of plan.writes.client) {
-    if (f === "description") toClient.description = clientAfter.description = hubV.description;
-    else if (f === "content") toClient.content = clientAfter.content = hubV.content;
+    if (f === "description") {
+      toClient.description = clientAfter.description =
+        (await linkTextFor(hubV.description, "hub", link, deps)) ?? "";
+    } else if (f === "content")
+      toClient.content = clientAfter.content = await linkTextFor(hubV.content, "hub", link, deps);
     else {
       const s = await statusFor(hubV.status, await statuses.client());
       if (s) {
@@ -209,14 +213,30 @@ async function planProject(
     }
   }
   for (const f of plan.writes.hub) {
-    if (f === "description") toHub.description = hubAfter.description = clientV.description;
-    else if (f === "content") toHub.content = hubAfter.content = clientV.content;
+    if (f === "description") {
+      toHub.description = hubAfter.description =
+        (await linkTextFor(clientV.description, "client", link, deps)) ?? "";
+    } else if (f === "content")
+      toHub.content = hubAfter.content = await linkTextFor(clientV.content, "client", link, deps);
     else {
       const s = await statusFor(clientV.status, await statuses.hub());
       if (s) {
         toHub.statusId = s.id;
         hubAfter.status = { name: s.name, type: s.type };
       }
+    }
+  }
+  // Link refresh: the client did not change a text field, but the hub text with its links rewritten
+  // now differs from it (a linked issue got its copy later, or the copy was made before links were
+  // rewritten). Write the refreshed text; the client snapshot then holds it.
+  if (snap) {
+    for (const f of ["description", "content"] as const) {
+      if (f in toClient || plan.writes.hub.includes(f)) continue;
+      if ((clientV[f] ?? "") !== (snap.client[f] ?? "")) continue;
+      const fresh = await linkTextFor(hubV[f], "hub", link, deps);
+      if ((fresh ?? "") === (clientV[f] ?? "")) continue;
+      if (f === "description") toClient.description = clientAfter.description = fresh ?? "";
+      else toClient.content = clientAfter.content = fresh;
     }
   }
   const clientProjectId = link.clientProjectId ?? "";

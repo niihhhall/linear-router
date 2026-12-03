@@ -98,6 +98,9 @@ export interface LinearPort {
    */
   listTeamCycles(teamId: string): Promise<TeamCycles>;
 
+  /** One issue by its identifier, for example `ESP-4`; null when there is none. */
+  findIssueByIdentifier(identifier: string): Promise<{ id: string; identifier: string } | null>;
+
   /** Links (attachments) on one issue (T21). */
   listIssueLinks(issueId: string): Promise<{ url: string; title: string }[]>;
   /** Write. Adds one link to an issue (T21). Follows test mode and the hub `Router Test` rule. */

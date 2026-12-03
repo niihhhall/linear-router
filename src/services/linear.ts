@@ -135,6 +135,12 @@ const DOCUMENT_UPDATE =
 const TEAM_CYCLES =
   "query RouterTeamCycles($id: ID!) { teams(filter: { id: { eq: $id } }, first: 1) { nodes { cyclesEnabled } } cycles(filter: { team: { id: { eq: $id } } }, first: 250) { nodes { id name number startsAt endsAt } } }";
 
+const ISSUE_BY_IDENT =
+  "query RouterIssueByIdent($key: String!, $n: Float!) { issues(filter: { team: { key: { eq: $key } }, number: { eq: $n } }, includeArchived: true, first: 1) { nodes { id identifier } } }";
+const IssueByIdentData = z.object({
+  issues: z.object({ nodes: z.array(z.object({ id: z.string(), identifier: z.string() })) }),
+});
+
 // Phase 4 (T21).
 const ISSUE_LINKS =
   "query RouterIssueLinks($id: ID!) { issues(filter: { id: { eq: $id } }, includeArchived: true, first: 1) { nodes { attachments(first: 100) { nodes { url title } } } } }";
@@ -1036,6 +1042,18 @@ export function createLinearPorts(
           { write: true },
         );
       },
+
+      findIssueByIdentifier: (identifier) =>
+        run("issue.find", async () => {
+          const m = /^([A-Za-z][A-Za-z0-9]{0,9})-(\d+)$/.exec(identifier.trim());
+          if (!m) return null;
+          const r = read(
+            IssueByIdentData,
+            await graphql(ISSUE_BY_IDENT, { key: (m[1] ?? "").toUpperCase(), n: Number(m[2]) }),
+            "issue.find",
+          );
+          return r.issues.nodes[0] ?? null;
+        }),
 
       listIssueLinks: (issueId) =>
         run("issue.links", async () => {

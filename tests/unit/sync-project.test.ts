@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { resetUrlKeys } from "../../src/actions/link-text.js";
 import type { SyncDeps } from "../../src/actions/sync-issue.js";
 import { syncProject } from "../../src/actions/sync-project.js";
 import type { ProjectDetails, ProjectStatus } from "../../src/adapters/linear-port.js";
 import type { Link, StorePort } from "../../src/adapters/store-port.js";
 import { GuardrailError } from "../../src/domain/errors.js";
 import type { Guardrails } from "../../src/domain/guardrails.js";
+import type { HubIssue } from "../../src/domain/mapping.js";
 import { createMemoryStore } from "../../src/services/memory-store.js";
 import { type FakeLinear, fakeLinear } from "../support/fake-linear.js";
 import { recordingLog, testRegistry } from "../support/fakes.js";
@@ -50,6 +52,7 @@ describe("project details and milestones both ways (T12, R15)", () => {
   let link: Link;
   let hubD: Record<string, ProjectDetails>;
   let clientD: Record<string, ProjectDetails>;
+  let clientIssuesForLinks: Record<string, HubIssue>;
 
   async function setup(env: Record<string, string> = {}, hubName = "Router Test") {
     store = createMemoryStore();
@@ -64,9 +67,44 @@ describe("project details and milestones both ways (T12, R15)", () => {
         status: { id: "c-backlog", name: "Backlog", type: "backlog" },
       }),
     };
+    resetUrlKeys();
+    clientIssuesForLinks = {};
+    const issueAt = (id: string, identifier: string): HubIssue => ({
+      id,
+      identifier,
+      title: identifier,
+      description: null,
+      priority: 0,
+      estimate: null,
+      dueDate: null,
+      state: { name: "Todo", type: "unstarted" },
+      labelNames: [],
+      assigneeEmail: null,
+      parentId: null,
+      projectId: null,
+      updatedAt: T0,
+      archivedAt: null,
+      trashed: false,
+    });
     linear = fakeLinear({
-      markeye: { projects: [], issues: {}, teams: [], details: hubD, statuses: statuses("h") },
-      acme: { projects: [], issues: {}, teams: [], details: clientD, statuses: statuses("c") },
+      markeye: {
+        projects: [],
+        issues: {},
+        teams: [],
+        details: hubD,
+        statuses: statuses("h"),
+        fullIssues: { "hub-i4": issueAt("hub-i4", "ESP-4"), "hub-i9": issueAt("hub-i9", "ESP-9") },
+      },
+      acme: {
+        projects: [],
+        issues: {},
+        teams: [],
+        details: clientD,
+        statuses: statuses("c"),
+        fullIssues: Object.assign(clientIssuesForLinks, {
+          "client-i4": issueAt("client-i4", "CLI-14"),
+        }),
+      },
     });
     const registry = testRegistry(env);
     for (const w of registry.list()) {
@@ -122,6 +160,53 @@ describe("project details and milestones both ways (T12, R15)", () => {
     ]);
     linear.writes.length = 0;
     expect(await run("hub")).toMatchObject({ outcome: "unchanged", writes: 0 });
+  });
+
+  it("points issue links in the body at the client copies, and stays stable", async () => {
+    await store.saveMapping({
+      linkId: link.id,
+      entity: "issue",
+      hubId: "hub-i4",
+      clientId: "client-i4",
+      lastHash: "h",
+      lastWrittenAt: null,
+      lastWrittenSide: "client",
+    });
+    Object.assign(hubP(), {
+      content:
+        "M1: [ESP-4](https://linear.app/markeye/issue/ESP-4/setup), [ESP-9](https://linear.app/markeye/issue/ESP-9)",
+      updatedAt: T1,
+    });
+    await run("hub");
+    const w = linear.writes.find((x) => x.kind === "updateProject");
+    expect(w?.kind === "updateProject" && w.input.content).toBe(
+      "M1: [CLI-14](https://linear.app/acme/issue/CLI-14), ESP-9",
+    );
+    linear.writes.length = 0;
+    expect(await run("hub")).toMatchObject({ outcome: "unchanged" });
+    // ESP-9 gets its copy later: the next run refreshes the link with no hub edit.
+    await store.saveMapping({
+      linkId: link.id,
+      entity: "issue",
+      hubId: "hub-i9",
+      clientId: "client-i4b",
+      lastHash: "h",
+      lastWrittenAt: null,
+      lastWrittenSide: "client",
+    });
+    clientIssuesForLinks["client-i4b"] = {
+      ...(clientIssuesForLinks["client-i4"] as HubIssue),
+      id: "client-i4b",
+      identifier: "CLI-19",
+    };
+    await run("hub");
+    const refresh = linear.writes.find((x) => x.kind === "updateProject");
+    expect(refresh?.kind === "updateProject" && refresh.input).toEqual({
+      content:
+        "M1: [CLI-14](https://linear.app/acme/issue/CLI-14), [CLI-19](https://linear.app/acme/issue/CLI-19)",
+    });
+    linear.writes.length = 0;
+    expect(await run("hub")).toMatchObject({ outcome: "unchanged" });
   });
 
   it("copies a client body change to the hub", async () => {

@@ -26,6 +26,7 @@ import {
 import { assertNoDashes, cleanDashes } from "../domain/text.js";
 import { planFields } from "../domain/two-way.js";
 import { checkWriteCaps } from "./caps.js";
+import { linkTextFor } from "./link-text.js";
 import type { SyncDeps } from "./sync-issue.js";
 
 export interface SyncDocumentInput {
@@ -148,13 +149,14 @@ export async function syncDocument(
 
   if (!mapping) {
     const v = values(doc);
+    const copied = (await linkTextFor(v.content, input.source, link, deps)) ?? "";
     let createdId = "";
     await write(other, stepFor(other, "create"), async () => {
       createdId = (
         await portOf(other).createDocument({
           projectId: projectOf(other),
           title: v.title,
-          content: v.content ?? "",
+          content: copied,
         })
       ).id;
     });
@@ -167,8 +169,8 @@ export async function syncDocument(
       lastWrittenAt: now(),
       lastWrittenSide: other,
       lastFields: {
-        hub: other === "hub" ? { title: v.title, content: v.content ?? "" } : v,
-        client: other === "client" ? { title: v.title, content: v.content ?? "" } : v,
+        hub: other === "hub" ? { title: v.title, content: copied } : v,
+        client: other === "client" ? { title: v.title, content: copied } : v,
       },
     });
     return done("created");
@@ -212,12 +214,14 @@ export async function syncDocument(
   const hubAfter = { ...hv };
   const clientAfter = { ...cv };
   for (const f of plan.writes.client) {
-    const value = f === "title" ? hv.title : (hv.content ?? "");
+    const value =
+      f === "title" ? hv.title : ((await linkTextFor(hv.content, "hub", link, deps)) ?? "");
     toClient[f] = value;
     clientAfter[f] = value;
   }
   for (const f of plan.writes.hub) {
-    const value = f === "title" ? cv.title : (cv.content ?? "");
+    const value =
+      f === "title" ? cv.title : ((await linkTextFor(cv.content, "client", link, deps)) ?? "");
     toHub[f] = value;
     hubAfter[f] = value;
   }
