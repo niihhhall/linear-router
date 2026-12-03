@@ -8,7 +8,7 @@ Last updated: 2026-12-03.
 | 1. One-way sync, Markeye to one test client, on Render | T01 to T10, MARKEYE-197 | DONE 2026-12-03. Live on Render with test mode on; first real test in Especia passed |
 | 2. Two-way sync | T11, T12, T22, T23 | Code done 2026-12-03, live on Render. Real Linear test in Wave 3 |
 | 3. MCP router for Kiro | T13 to T15 | DONE 2026-12-03. Hosted at `/mcp` on router-web, local `pnpm mcp`. Runbook `docs/mcp.md` |
-| 4. Hardening and real clients | T16 to T21, T19 last | Later |
+| 4. Hardening and real clients | T16 to T21, T19 last | Code done 2026-12-03 (T16, T17, T18, T20, T21). T19 first real client waits on the operator |
 
 ## What is built (plain words)
 1. **Registry** (T02): reads `config/workspaces.yaml` and `config/guardrails.yaml`. Fails closed on a missing workspace or secret. Limits can only be tightened.
@@ -24,7 +24,11 @@ Last updated: 2026-12-03.
 11. **Documents** (T22): project documents go both ways. `[internal]` documents stay in Markeye; a removed document's copy gets `[Removed] `.
 12. **Cycles** (T23): a copied issue goes into the client team's matching cycle. Linear's API cannot create cycles, so the router uses the client's existing cycles only.
 13. **MCP router for Kiro** (T13 to T15): one MCP server for every workspace, hosted at `https://router-web-f0f7.onrender.com/mcp` with a bearer token, or local with `pnpm mcp`. Workspace tools (list, get, create, update, comment) and link tools (link, unlink, status, resync). Setup: `docs/mcp.md`.
-14. **Safety everywhere**: test mode (writes only to Especia, max 5 issues per link), 50 writes per job, 500 writes per hour per client workspace, echo guard, retries after 1, 5 and 15 minutes.
+14. **Catch-up** (T16): every 15 minutes the worker looks for changes no webhook delivered and syncs them.
+15. **Alerts** (T17): a job that fails for good sends one Slack message with the cause and a fix line (once `ALERT_WEBHOOK_URL` is set).
+16. **Add a client** (T18): `pnpm router:add-client --slug <slug>` checks and registers a new client workspace. Steps: `docs/add-client.md`.
+17. **Client GitHub copy and commit links** (T20, T21): your repo's `main` can be copied to the client's repo, and commit links on copied issues point at the client repo. Steps: `docs/github-mirror.md`.
+18. **Safety everywhere**: test mode (writes only to Especia, max 5 issues per link), 50 writes per job, 500 writes per hour per client workspace, echo guard, retries after 1, 5 and 15 minutes.
 
 ## What it does for the operator
 1. You work in Markeye as usual.
@@ -44,7 +48,7 @@ Last updated: 2026-12-03.
 - Possible later: a small page that shows link health; other hubs besides Markeye.
 
 ## Tests
-- Unit tests: 420 pass locally (`pnpm test`), covering every module listed in `.kiro/steering/codemap.md`.
+- Unit tests: 446 pass locally (`pnpm test`), covering every module listed in `.kiro/steering/codemap.md`.
 - Postgres: the store contract (25 tests) runs on a throwaway Postgres 17 in CI on every push; `pnpm db:migrate` runs there too.
 - Live, read-only (`pnpm test:live`, dev PC, needs `.env`): both workspaces act as `Workspace Router`; teams, team context, issue and comment lookups work. Last run 2026-12-03.
 - Read-only dry run: `Especia Build Updates` with `Especia - Build Updates`, team ESP, 0 issues on each side.

@@ -1,6 +1,8 @@
 # Render blueprint for the Linear Workspace Router (T09). The services were created through the Render
 # API on 2026-12-03 with these exact settings; this file is the record and can recreate them.
 # Secret values are never in this file: they are set on Render only (sync: false).
+# The 15 minute catch-up (T16) runs inside router-worker, so there is no cron service.
+# MCP_BEARER_TOKEN is set on router-web only (T15).
 databases:
   - name: router-db
     region: singapore
@@ -43,6 +45,8 @@ services:
       - key: LINEAR_CLIENT_SECRET_ESPECIA
         sync: false
       - key: LINEAR_WEBHOOK_SECRET_ESPECIA
+        sync: false
+      - key: ALERT_WEBHOOK_URL
         sync: false
 
   - type: worker

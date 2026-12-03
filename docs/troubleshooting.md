@@ -1,7 +1,21 @@
 # Troubleshooting
 
 ## How to read an alert
-Each alert holds: workspace slug, link id, job id, error class, one fix line and a link to the log. It never holds issue text.
+An alert is sent when a job fails for good: after its retries (1, 5 and 15 minutes), or at once for a config, auth, mapping or guardrail error. It goes to `ALERT_WEBHOOK_URL` as Slack text. It never holds issue text, comment text or keys. At most one alert per workspace and error class per 15 minutes.
+
+```
+Workspace Router: a RouterCopyIssue job failed for good (MappingError).
+Workspace: markeye
+Link: <link id or none>
+Job: <job id> (tries: 1)
+Fix: <the fix line of that class, from the table below>
+Log: https://dashboard.render.com/worker/<router-worker id>/logs
+```
+
+No `ALERT_WEBHOOK_URL` set: the worker writes `alert.not_configured` to its log instead. Set the URL on `router-worker` (Render, Environment) to turn alerts on.
+
+## Catch-up
+The worker runs a catch-up every 15 minutes (`reconcile.done` in its log). It finds issue changes no webhook delivered and syncs them, and syncs project details and milestones. Run one now as a Render one-off job on `router-worker`: `pnpm reconcile`.
 
 ## Error classes
 | Class | What it means | Fix |

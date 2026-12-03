@@ -9,7 +9,7 @@ Plans: web and worker `starter` (0.5 CPU, 512 MB, 7 USD per month each), Postgre
 | `router-web` | `srv-dc8p1m5g1s2s73alkfhg` | Web service | `pnpm start:web` | URL `https://router-web-f0f7.onrender.com`. Pre-deploy: `pnpm db:migrate`. Health: `/healthz` |
 | `router-worker` | `srv-dc8p1n29lscs738tqptg` | Background worker | `pnpm start:worker` | Runs jobs; retries after 1, 5 and 15 minutes |
 | `router-db` | `dpg-dc8p17ifngtc739n3dgg-a` | Postgres | none | Links, jobs, sync log |
-| `router-reconcile` | not created | Cron job, every 15 min | `pnpm start:reconcile` | Phase 4 (T16) |
+| catch-up | inside `router-worker` | every 15 min | `pnpm reconcile` for a manual run | T16: no separate cron service (no extra cost) |
 
 Build command on both services: `corepack enable && pnpm install --frozen-lockfile`. Branch `main`, auto deploy on push.
 All are described in `render.yaml`. The services were created through the Render API, not as a Blueprint sync; keep `render.yaml` in step with the dashboard by hand.
@@ -21,7 +21,8 @@ The same Render account runs other live services (outreach, alexreview, omnichy,
 - `ROUTER_TEST_MODE` (`1` until go-live)
 - Per workspace: `LINEAR_CLIENT_ID_<SLUG>`, `LINEAR_CLIENT_SECRET_<SLUG>`, `LINEAR_WEBHOOK_SECRET_<SLUG>` (set for `MARKEYE` and `ESPECIA` on both services)
 - `MCP_BEARER_TOKEN` on `router-web` only (hosted MCP, set 2026-12-03, 48 characters; see `docs/mcp.md`)
-- Later: `ALERT_WEBHOOK_URL` (Phase 4)
+- `ALERT_WEBHOOK_URL` on `router-worker` (T17, Slack incoming webhook). Not set yet: alerts go to the worker log as `alert.not_configured`.
+- `RENDER_SERVICE_ID` is set by Render itself; the worker uses it for the log link in alerts.
 - Never on Render: `LINEAR_KEY_<SLUG>` (personal keys) and `RENDER_API_KEY`.
 
 ## Webhook per workspace
