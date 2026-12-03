@@ -5,7 +5,7 @@
  * need (issues in T07, comments in T08).
  */
 
-import type { ClientContext, HubIssue, IssueWrite } from "../domain/mapping.js";
+import type { ClientContext, HubIssue, IssueCycle, IssueWrite } from "../domain/mapping.js";
 
 /** Who the router is in one workspace. `userId` is the router's own API user (echo guard, R13). */
 export interface LinearViewer {
@@ -73,6 +73,90 @@ export interface LinearPort {
   getComment(commentId: string): Promise<LinearComment | null>;
   /** Write. Blocked by test mode for workspaces without `test: true` (R19). */
   updateComment(commentId: string, body: string): Promise<void>;
+
+  /** Project status, summary, content and milestones (T12); null when it does not exist. */
+  getProjectDetails(projectId: string): Promise<ProjectDetails | null>;
+  /** The project statuses of this workspace. */
+  listProjectStatuses(): Promise<ProjectStatus[]>;
+  /** Writes below follow test mode and the hub `Router Test` rule (R19). */
+  updateProject(projectId: string, input: ProjectUpdateInput): Promise<void>;
+  createMilestone(input: MilestoneCreateInput): Promise<{ id: string }>;
+  updateMilestone(milestoneId: string, input: MilestoneUpdateInput): Promise<void>;
+
+  /** One document with its project (T22); null when it does not exist. */
+  getDocument(documentId: string): Promise<LinearDocument | null>;
+  createDocument(input: { projectId: string; title: string; content: string }): Promise<{
+    id: string;
+  }>;
+  updateDocument(documentId: string, input: { title?: string; content?: string }): Promise<void>;
+
+  /**
+   * Whether the team uses cycles, and its cycles (T23). Read only: Linear makes cycles from the
+   * team's cycle schedule (the API has no cycle create), and the router never changes them.
+   */
+  listTeamCycles(teamId: string): Promise<TeamCycles>;
+}
+
+export interface ProjectStatus {
+  id: string;
+  name: string;
+  /** backlog, planned, started, paused, completed, canceled. */
+  type: string;
+  position: number;
+}
+
+export interface LinearMilestone {
+  id: string;
+  name: string;
+  description: string | null;
+  /** `YYYY-MM-DD`. */
+  targetDate: string | null;
+  updatedAt: string;
+}
+
+export interface ProjectDetails {
+  id: string;
+  name: string;
+  labelNames: string[];
+  /** The short summary under the project name. */
+  description: string;
+  /** The long project body. */
+  content: string | null;
+  status: { id: string; name: string; type: string };
+  updatedAt: string;
+  milestones: LinearMilestone[];
+}
+
+export interface ProjectUpdateInput {
+  statusId?: string;
+  description?: string;
+  content?: string | null;
+}
+
+export interface MilestoneCreateInput {
+  projectId: string;
+  name: string;
+  description: string | null;
+  targetDate: string | null;
+}
+
+export type MilestoneUpdateInput = Partial<Omit<MilestoneCreateInput, "projectId">>;
+
+export interface LinearDocument {
+  id: string;
+  title: string;
+  content: string | null;
+  projectId: string | null;
+  updatedAt: string;
+  archivedAt: string | null;
+  trashed: boolean;
+}
+
+export type LinearCycle = IssueCycle;
+
+export interface TeamCycles {
+  cyclesEnabled: boolean;
+  cycles: LinearCycle[];
 }
 
 export interface LinearComment {

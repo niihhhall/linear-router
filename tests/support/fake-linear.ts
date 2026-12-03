@@ -4,11 +4,18 @@ import type {
   IssueCreateInput,
   IssueUpdateInput,
   LinearComment,
+  LinearDocument,
   LinearIssueSummary,
   LinearPort,
   LinearPorts,
   LinearProject,
   LinearTeam,
+  MilestoneCreateInput,
+  MilestoneUpdateInput,
+  ProjectDetails,
+  ProjectStatus,
+  ProjectUpdateInput,
+  TeamCycles,
 } from "../../src/adapters/linear-port.js";
 import { MappingError } from "../../src/domain/errors.js";
 import type { ClientContext, HubIssue } from "../../src/domain/mapping.js";
@@ -24,6 +31,13 @@ export interface FakeWorkspace {
   contexts?: Record<string, ClientContext>;
   /** Comments by id, for `getComment`. */
   comments?: Record<string, LinearComment>;
+  /** Project details by project id (T12). Writes change them, like Linear. */
+  details?: Record<string, ProjectDetails>;
+  statuses?: ProjectStatus[];
+  /** Documents by id (T22). Writes change them, like Linear. */
+  documents?: Record<string, LinearDocument>;
+  /** Cycles by team id (T23). */
+  cycles?: Record<string, TeamCycles>;
 }
 
 export type FakeWrite =
@@ -32,7 +46,22 @@ export type FakeWrite =
   | { slug: string; kind: "updateIssue"; id: string; input: IssueUpdateInput }
   | { slug: string; kind: "createIssueLabel"; input: { teamId: string; name: string }; id: string }
   | { slug: string; kind: "createComment"; input: { issueId: string; body: string }; id: string }
-  | { slug: string; kind: "updateComment"; id: string; body: string };
+  | { slug: string; kind: "updateComment"; id: string; body: string }
+  | { slug: string; kind: "updateProject"; id: string; input: ProjectUpdateInput }
+  | { slug: string; kind: "createMilestone"; input: MilestoneCreateInput; id: string }
+  | { slug: string; kind: "updateMilestone"; id: string; input: MilestoneUpdateInput }
+  | {
+      slug: string;
+      kind: "createDocument";
+      input: { projectId: string; title: string; content: string };
+      id: string;
+    }
+  | {
+      slug: string;
+      kind: "updateDocument";
+      id: string;
+      input: { title?: string; content?: string };
+    };
 
 export interface FakeLinear extends LinearPorts {
   writes: FakeWrite[];
@@ -121,6 +150,66 @@ export function fakeLinear(world: Record<string, FakeWorkspace>): FakeLinear {
         maybeFail("updateComment");
         writes.push({ slug, kind: "updateComment", id, body });
       },
+      getProjectDetails: async (id) => structuredClone(ws.details?.[id] ?? null),
+      listProjectStatuses: async () => structuredClone(ws.statuses ?? []),
+      updateProject: async (id, input) => {
+        maybeFail("updateProject");
+        writes.push({ slug, kind: "updateProject", id, input: structuredClone(input) });
+        const d = ws.details?.[id];
+        if (d) {
+          if (input.description !== undefined) d.description = input.description;
+          if (input.content !== undefined) d.content = input.content;
+          const status = ws.statuses?.find((s) => s.id === input.statusId);
+          if (status) d.status = { id: status.id, name: status.name, type: status.type };
+        }
+      },
+      createMilestone: async (input) => {
+        maybeFail("createMilestone");
+        const id = next(`${slug}-milestone`);
+        writes.push({ slug, kind: "createMilestone", input: structuredClone(input), id });
+        ws.details?.[input.projectId]?.milestones.push({
+          id,
+          name: input.name,
+          description: input.description,
+          targetDate: input.targetDate,
+          updatedAt: "2026-12-03T12:00:00.000Z",
+        });
+        return { id };
+      },
+      updateMilestone: async (id, input) => {
+        maybeFail("updateMilestone");
+        writes.push({ slug, kind: "updateMilestone", id, input: structuredClone(input) });
+        for (const d of Object.values(ws.details ?? {})) {
+          const m = d.milestones.find((x) => x.id === id);
+          if (m) Object.assign(m, input);
+        }
+      },
+      getDocument: async (id) => structuredClone(ws.documents?.[id] ?? null),
+      createDocument: async (input) => {
+        maybeFail("createDocument");
+        const id = next(`${slug}-document`);
+        writes.push({ slug, kind: "createDocument", input: { ...input }, id });
+        if (ws.documents) {
+          ws.documents[id] = {
+            id,
+            title: input.title,
+            content: input.content,
+            projectId: input.projectId,
+            updatedAt: "2026-12-03T12:00:00.000Z",
+            archivedAt: null,
+            trashed: false,
+          };
+        }
+        return { id };
+      },
+      updateDocument: async (id, input) => {
+        maybeFail("updateDocument");
+        writes.push({ slug, kind: "updateDocument", id, input: { ...input } });
+        const d = ws.documents?.[id];
+        if (d) Object.assign(d, input);
+      },
+      listTeamCycles: async (teamId) =>
+        structuredClone(ws.cycles?.[teamId] ?? { cyclesEnabled: false, cycles: [] }),
     };
   };
   return {

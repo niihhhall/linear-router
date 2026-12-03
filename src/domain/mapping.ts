@@ -29,6 +29,8 @@ export interface HubIssue {
   projectId: string | null;
   /** The issue's team. Set by the Linear service; needed to pick a state when writing back (T11). */
   teamId?: string;
+  /** The issue's cycle (T23). Set by the Linear service; null when in no cycle. */
+  cycle?: IssueCycle | null;
   updatedAt: string;
   archivedAt: string | null;
   trashed: boolean;
@@ -60,6 +62,16 @@ export interface IssueWrite {
   labelIds: string[];
   assigneeId: string | null;
   parentId: string | null;
+  /** Client team cycle (T23). Left out when the client team has no cycles. */
+  cycleId?: string | null;
+}
+
+export interface IssueCycle {
+  id: string;
+  name: string | null;
+  number: number;
+  startsAt: string;
+  endsAt: string;
 }
 
 export interface MappedIssue {
@@ -98,7 +110,12 @@ export function cancelStateId(ctx: ClientContext): string {
 export function mapIssue(
   issue: HubIssue,
   ctx: ClientContext,
-  options: { internalLabel: string; parentClientId: string | null },
+  options: {
+    internalLabel: string;
+    parentClientId: string | null;
+    /** Client cycle id (T23): null for no cycle, undefined when the client team has no cycles. */
+    cycleClientId?: string | null;
+  },
 ): MappedIssue {
   const wanted: string[] = [];
   for (const name of issue.labelNames) {
@@ -128,10 +145,12 @@ export function mapIssue(
     parentId: options.parentClientId,
   };
   if (ctx.usesEstimates) write.estimate = issue.estimate;
+  if (options.cycleClientId !== undefined) write.cycleId = options.cycleClientId;
 
   const hash = createHash("sha256")
     .update(
       JSON.stringify({
+        ...(write.cycleId !== undefined ? { cycleId: write.cycleId } : {}),
         title: write.title,
         description: write.description,
         priority: write.priority,

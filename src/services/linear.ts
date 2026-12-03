@@ -12,12 +12,16 @@ import { LinearErrorType, LinearGraphQLClient, LinearError as SdkLinearError } f
 import { z } from "zod";
 import type {
   LinearComment,
+  LinearDocument,
   LinearIssueSummary,
   LinearPort,
   LinearPorts,
   LinearProject,
   LinearTeam,
   LinearViewer,
+  ProjectDetails,
+  ProjectStatus,
+  TeamCycles,
 } from "../adapters/linear-port.js";
 import {
   DEFAULT_RETRY_POLICY,
@@ -72,7 +76,7 @@ const TEAMS = "query RouterTeams { teams(first: 100) { nodes { id key name } } }
 const PROJECT_CREATE = `mutation RouterProjectCreate($name: String!, $teamIds: [String!]!) { projectCreate(input: { name: $name, teamIds: $teamIds }) { success project { ${PROJECT_FIELDS} } } }`;
 
 const ISSUE_BY_ID =
-  "query RouterIssue($id: ID!) { issues(filter: { id: { eq: $id } }, includeArchived: true, first: 1) { nodes { id identifier title description priority estimate dueDate updatedAt archivedAt trashed state { name type } team { id } project { id } parent { id } assignee { email } labels(first: 50) { nodes { name } } } } }";
+  "query RouterIssue($id: ID!) { issues(filter: { id: { eq: $id } }, includeArchived: true, first: 1) { nodes { id identifier title description priority estimate dueDate updatedAt archivedAt trashed state { name type } team { id } cycle { id name number startsAt endsAt } project { id } parent { id } assignee { email } labels(first: 50) { nodes { name } } } } }";
 const TEAM_CONTEXT =
   "query RouterTeamContext($id: ID!) { teams(filter: { id: { eq: $id } }, first: 1) { nodes { issueEstimationType states(first: 100) { nodes { id name type position } } } } }";
 const TEAM_LABELS =
@@ -107,6 +111,105 @@ const CommentData = z.object({
 });
 const CommentUpdateData = z.object({ commentUpdate: z.object({ success: z.boolean() }) });
 
+// Phase 2 (T12, T22, T23).
+const PROJECT_DETAILS =
+  "query RouterProjectDetails($id: ID!) { projects(filter: { id: { eq: $id } }, first: 1) { nodes { id name description content updatedAt status { id name type } labels(first: 50) { nodes { name } } projectMilestones(first: 100) { nodes { id name description targetDate updatedAt } } } } }";
+const PROJECT_STATUSES =
+  "query RouterProjectStatuses { projectStatuses(first: 50) { nodes { id name type position } } }";
+const PROJECT_UPDATE =
+  "mutation RouterProjectUpdate($id: String!, $input: ProjectUpdateInput!) { projectUpdate(id: $id, input: $input) { success } }";
+const MILESTONE_BY_ID =
+  "query RouterMilestone($id: String!) { projectMilestone(id: $id) { id project { id } } }";
+const MILESTONE_CREATE =
+  "mutation RouterMilestoneCreate($input: ProjectMilestoneCreateInput!) { projectMilestoneCreate(input: $input) { success projectMilestone { id } } }";
+const MILESTONE_UPDATE =
+  "mutation RouterMilestoneUpdate($id: String!, $input: ProjectMilestoneUpdateInput!) { projectMilestoneUpdate(id: $id, input: $input) { success } }";
+const DOCUMENT_BY_ID =
+  "query RouterDocument($id: String!) { document(id: $id) { id title content updatedAt archivedAt trashed project { id } } }";
+const DOCUMENT_CREATE =
+  "mutation RouterDocumentCreate($input: DocumentCreateInput!) { documentCreate(input: $input) { success document { id } } }";
+const DOCUMENT_UPDATE =
+  "mutation RouterDocumentUpdate($id: String!, $input: DocumentUpdateInput!) { documentUpdate(id: $id, input: $input) { success } }";
+const TEAM_CYCLES =
+  "query RouterTeamCycles($id: ID!) { teams(filter: { id: { eq: $id } }, first: 1) { nodes { cyclesEnabled } } cycles(filter: { team: { id: { eq: $id } } }, first: 250) { nodes { id name number startsAt endsAt } } }";
+
+const Success = (key: string) => z.object({ [key]: z.object({ success: z.boolean() }) });
+const ProjectDetailsData = z.object({
+  projects: z.object({
+    nodes: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        description: z.string(),
+        content: z.string().nullable(),
+        updatedAt: z.string(),
+        status: z.object({ id: z.string(), name: z.string(), type: z.string() }),
+        labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
+        projectMilestones: z.object({
+          nodes: z.array(
+            z.object({
+              id: z.string(),
+              name: z.string(),
+              description: z.string().nullable(),
+              targetDate: z.string().nullable(),
+              updatedAt: z.string(),
+            }),
+          ),
+        }),
+      }),
+    ),
+  }),
+});
+const ProjectStatusesData = z.object({
+  projectStatuses: z.object({
+    nodes: z.array(
+      z.object({ id: z.string(), name: z.string(), type: z.string(), position: z.number() }),
+    ),
+  }),
+});
+const MilestoneData = z.object({
+  projectMilestone: z.object({ id: z.string(), project: z.object({ id: z.string() }) }).nullable(),
+});
+const MilestoneCreateData = z.object({
+  projectMilestoneCreate: z.object({
+    success: z.boolean(),
+    projectMilestone: z.object({ id: z.string() }).nullable(),
+  }),
+});
+const DocumentData = z.object({
+  document: z
+    .object({
+      id: z.string(),
+      title: z.string(),
+      content: z.string().nullable(),
+      updatedAt: z.string(),
+      archivedAt: z.string().nullable(),
+      trashed: z.boolean().nullable(),
+      project: z.object({ id: z.string() }).nullable(),
+    })
+    .nullable(),
+});
+const DocumentCreateData = z.object({
+  documentCreate: z.object({
+    success: z.boolean(),
+    document: z.object({ id: z.string() }).nullable(),
+  }),
+});
+const TeamCyclesData = z.object({
+  teams: z.object({ nodes: z.array(z.object({ cyclesEnabled: z.boolean() })) }),
+  cycles: z.object({
+    nodes: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string().nullable(),
+        number: z.number(),
+        startsAt: z.string(),
+        endsAt: z.string(),
+      }),
+    ),
+  }),
+});
+
 const IssueData = z.object({
   issues: z.object({
     nodes: z.array(
@@ -123,6 +226,15 @@ const IssueData = z.object({
         trashed: z.boolean().nullable(),
         state: z.object({ name: z.string(), type: z.string() }),
         team: z.object({ id: z.string() }).nullish(),
+        cycle: z
+          .object({
+            id: z.string(),
+            name: z.string().nullable(),
+            number: z.number(),
+            startsAt: z.string(),
+            endsAt: z.string(),
+          })
+          .nullish(),
         project: z.object({ id: z.string() }).nullable(),
         parent: z.object({ id: z.string() }).nullable(),
         assignee: z.object({ email: z.string().nullable() }).nullable(),
@@ -602,6 +714,7 @@ export function createLinearPorts(
             parentId: n.parent?.id ?? null,
             projectId: n.project?.id ?? null,
             ...(n.team ? { teamId: n.team.id } : {}),
+            ...(n.cycle !== undefined ? { cycle: n.cycle } : {}),
             updatedAt: n.updatedAt,
             archivedAt: n.archivedAt,
             trashed: n.trashed === true,
@@ -745,6 +858,158 @@ export function createLinearPorts(
           { write: true },
         );
       },
+
+      getProjectDetails: (projectId) =>
+        run("project.details", async (): Promise<ProjectDetails | null> => {
+          const n = read(
+            ProjectDetailsData,
+            await graphql(PROJECT_DETAILS, { id: projectId }),
+            "project.details",
+          ).projects.nodes[0];
+          if (!n) return null;
+          return {
+            id: n.id,
+            name: n.name,
+            labelNames: n.labels.nodes.map((l) => l.name),
+            description: n.description,
+            content: n.content,
+            status: n.status,
+            updatedAt: n.updatedAt,
+            milestones: n.projectMilestones.nodes,
+          };
+        }),
+
+      listProjectStatuses: () =>
+        run(
+          "project.statuses",
+          async (): Promise<ProjectStatus[]> =>
+            read(ProjectStatusesData, await graphql(PROJECT_STATUSES), "project.statuses")
+              .projectStatuses.nodes,
+        ),
+
+      updateProject: async (projectId, input) => {
+        await assertWrite(async () => [projectId]);
+        await run(
+          "project.update",
+          async () => {
+            const r = read(
+              Success("projectUpdate"),
+              await graphql(PROJECT_UPDATE, { id: projectId, input }),
+              "project.update",
+            );
+            if (!r.projectUpdate?.success)
+              throw new LinearError(`Linear did not update the project in workspace "${slug}"`);
+          },
+          { write: true },
+        );
+      },
+
+      createMilestone: async (input) => {
+        await assertWrite(async () => [input.projectId]);
+        return run(
+          "milestone.create",
+          async () => {
+            const r = read(
+              MilestoneCreateData,
+              await graphql(MILESTONE_CREATE, { input }),
+              "milestone.create",
+            ).projectMilestoneCreate;
+            if (!r.success || !r.projectMilestone)
+              throw new LinearError(`Linear did not create the milestone in workspace "${slug}"`);
+            return { id: r.projectMilestone.id };
+          },
+          { write: true },
+        );
+      },
+
+      updateMilestone: async (milestoneId, input) => {
+        await assertWrite(async () => [
+          (
+            await run("milestone.get", async () =>
+              read(
+                MilestoneData,
+                await graphql(MILESTONE_BY_ID, { id: milestoneId }),
+                "milestone.get",
+              ),
+            )
+          ).projectMilestone?.project.id ?? null,
+        ]);
+        await run(
+          "milestone.update",
+          async () => {
+            const r = read(
+              Success("projectMilestoneUpdate"),
+              await graphql(MILESTONE_UPDATE, { id: milestoneId, input }),
+              "milestone.update",
+            );
+            if (!r.projectMilestoneUpdate?.success)
+              throw new LinearError(`Linear did not update the milestone in workspace "${slug}"`);
+          },
+          { write: true },
+        );
+      },
+
+      getDocument: (documentId) =>
+        run("document.get", async (): Promise<LinearDocument | null> => {
+          const n = read(
+            DocumentData,
+            await graphql(DOCUMENT_BY_ID, { id: documentId }),
+            "document.get",
+          ).document;
+          if (!n) return null;
+          return {
+            id: n.id,
+            title: n.title,
+            content: n.content,
+            projectId: n.project?.id ?? null,
+            updatedAt: n.updatedAt,
+            archivedAt: n.archivedAt,
+            trashed: n.trashed === true,
+          };
+        }),
+
+      createDocument: async (input) => {
+        await assertWrite(async () => [input.projectId]);
+        return run(
+          "document.create",
+          async () => {
+            const r = read(
+              DocumentCreateData,
+              await graphql(DOCUMENT_CREATE, { input }),
+              "document.create",
+            ).documentCreate;
+            if (!r.success || !r.document)
+              throw new LinearError(`Linear did not create the document in workspace "${slug}"`);
+            return { id: r.document.id };
+          },
+          { write: true },
+        );
+      },
+
+      updateDocument: async (documentId, input) => {
+        await assertWrite(async () => [(await port.getDocument(documentId))?.projectId ?? null]);
+        await run(
+          "document.update",
+          async () => {
+            const r = read(
+              Success("documentUpdate"),
+              await graphql(DOCUMENT_UPDATE, { id: documentId, input }),
+              "document.update",
+            );
+            if (!r.documentUpdate?.success)
+              throw new LinearError(`Linear did not update the document in workspace "${slug}"`);
+          },
+          { write: true },
+        );
+      },
+
+      listTeamCycles: (teamId) =>
+        run("team.cycles", async (): Promise<TeamCycles> => {
+          const r = read(TeamCyclesData, await graphql(TEAM_CYCLES, { id: teamId }), "team.cycles");
+          const team = r.teams.nodes[0];
+          if (!team) throw new MappingError(`team ${teamId} was not found in workspace "${slug}"`);
+          return { cyclesEnabled: team.cyclesEnabled, cycles: r.cycles.nodes };
+        }),
     };
     return port;
   }
