@@ -1,8 +1,11 @@
 /**
  * Workspace registry: which Linear workspaces exist and which env vars hold their secrets (R1, R2).
  *
- * Fails closed: an unknown workspace or an empty key or secret is a ConfigError that names the env
- * var, never its value, and the registry never falls back to another workspace's key.
+ * The router acts as the Linear OAuth app `Workspace Router` in each workspace (MARKEYE-197), so each
+ * workspace names its app client id and secret, never a personal API key.
+ *
+ * Fails closed: an unknown workspace or an empty id or secret is a ConfigError that names the env
+ * var, never its value, and the registry never falls back to another workspace's credentials.
  */
 
 import { z } from "zod";
@@ -14,12 +17,19 @@ export type WorkspaceRole = "hub" | "client";
 export interface WorkspaceConfig {
   slug: string;
   role: WorkspaceRole;
-  apiKeyEnv: string;
+  clientIdEnv: string;
+  clientSecretEnv: string;
   webhookSecretEnv: string;
   test: boolean;
 }
 
 export type EnvSource = Readonly<Record<string, string | undefined>>;
+
+/** OAuth app client id and secret of one workspace. */
+export interface AppCredentials {
+  clientId: string;
+  clientSecret: string;
+}
 
 export interface Registry {
   /** All workspaces in file order. */
@@ -28,8 +38,8 @@ export interface Registry {
   get(slug: string): WorkspaceConfig;
   /** The one hub workspace. */
   hub(): WorkspaceConfig;
-  /** The Linear API key of this workspace only. Empty or missing: ConfigError. */
-  apiKey(slug: string): string;
+  /** The OAuth app credentials of this workspace only. Empty or missing: ConfigError. */
+  appCredentials(slug: string): AppCredentials;
   /** The webhook signing secret of this workspace only. Empty or missing: ConfigError. */
   webhookSecret(slug: string): string;
   /** True when `ROUTER_TEST_MODE=1`. */
@@ -44,7 +54,7 @@ const TEST_MODE_ENV = "ROUTER_TEST_MODE";
 
 const envName = z
   .string()
-  .regex(ENV_NAME, "must be an env var name in CAPS, for example LINEAR_KEY_ACME");
+  .regex(ENV_NAME, "must be an env var name in CAPS, for example LINEAR_CLIENT_ID_ACME");
 
 const WorkspacesFile = z.strictObject({
   workspaces: z
@@ -54,7 +64,8 @@ const WorkspacesFile = z.strictObject({
           .string()
           .regex(SLUG, "must be lowercase letters, digits or hyphens, starting with a letter"),
         role: z.enum(["hub", "client"]),
-        api_key_env: envName,
+        client_id_env: envName,
+        client_secret_env: envName,
         webhook_secret_env: envName,
         test: z.boolean(),
       }),
@@ -71,7 +82,8 @@ export function parseWorkspaces(
   const workspaces: WorkspaceConfig[] = file.workspaces.map((w) => ({
     slug: w.slug,
     role: w.role,
-    apiKeyEnv: w.api_key_env,
+    clientIdEnv: w.client_id_env,
+    clientSecretEnv: w.client_secret_env,
     webhookSecretEnv: w.webhook_secret_env,
     test: w.test,
   }));
@@ -81,8 +93,8 @@ export function parseWorkspaces(
   for (const w of workspaces) {
     if (slugs.has(w.slug)) throw new ConfigError(`${source}: slug "${w.slug}" is listed twice`);
     slugs.add(w.slug);
-    for (const name of [w.apiKeyEnv, w.webhookSecretEnv]) {
-      // A shared env name would let one workspace use another workspace's key.
+    for (const name of envNamesOf(w)) {
+      // A shared env name would let one workspace use another workspace's credentials.
       if (envNames.has(name)) {
         throw new ConfigError(`${source}: ${name} is used by more than one workspace or field`);
       }
@@ -92,6 +104,11 @@ export function parseWorkspaces(
   const hubs = workspaces.filter((w) => w.role === "hub").length;
   if (hubs !== 1) throw new ConfigError(`${source}: there must be exactly one hub, found ${hubs}`);
   return workspaces;
+}
+
+/** Every env var name a workspace uses, in a fixed order. */
+export function envNamesOf(w: WorkspaceConfig): string[] {
+  return [w.clientIdEnv, w.clientSecretEnv, w.webhookSecretEnv];
 }
 
 function readTestMode(env: EnvSource): boolean {
@@ -106,7 +123,7 @@ export function createRegistry(workspaces: readonly WorkspaceConfig[], env: EnvS
   const bySlug = new Map(workspaces.map((w) => [w.slug, { ...w }]));
   const values = new Map<string, string>();
   for (const w of workspaces) {
-    for (const name of [w.apiKeyEnv, w.webhookSecretEnv]) {
+    for (const name of envNamesOf(w)) {
       const value = (env[name] ?? "").trim();
       if (value !== "") values.set(name, value);
     }
@@ -137,7 +154,10 @@ export function createRegistry(workspaces: readonly WorkspaceConfig[], env: EnvS
       if (!hub) throw new ConfigError("no hub workspace in config/workspaces.yaml");
       return { ...hub };
     },
-    apiKey: (slug) => secret(slug, (w) => w.apiKeyEnv),
+    appCredentials: (slug) => ({
+      clientId: secret(slug, (w) => w.clientIdEnv),
+      clientSecret: secret(slug, (w) => w.clientSecretEnv),
+    }),
     webhookSecret: (slug) => secret(slug, (w) => w.webhookSecretEnv),
     isTestMode: () => testMode,
     assertWriteAllowed: (slug) => {

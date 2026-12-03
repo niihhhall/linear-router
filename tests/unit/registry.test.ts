@@ -5,15 +5,18 @@ import { createRegistry, parseWorkspaces } from "../../src/domain/registry.js";
 
 const FIXTURE = readFileSync("tests/fixtures/workspaces.yaml", "utf8");
 
-const SECRET_HUB_KEY = "lin_api_HUBSECRETVALUE123";
-const SECRET_ACME_KEY = "lin_api_ACMESECRETVALUE456";
+const HUB_SECRET = "hub-client-SECRETVALUE123";
+const ACME_SECRET = "acme-client-SECRETVALUE456";
 
 const fullEnv = {
-  LINEAR_KEY_MARKEYE: SECRET_HUB_KEY,
+  LINEAR_CLIENT_ID_MARKEYE: "hub-client-id",
+  LINEAR_CLIENT_SECRET_MARKEYE: HUB_SECRET,
   LINEAR_WEBHOOK_SECRET_MARKEYE: "hub-webhook-secret",
-  LINEAR_KEY_ACME: ` ${SECRET_ACME_KEY} `,
+  LINEAR_CLIENT_ID_ACME: " acme-client-id ",
+  LINEAR_CLIENT_SECRET_ACME: ` ${ACME_SECRET} `,
   LINEAR_WEBHOOK_SECRET_ACME: "acme-webhook-secret",
-  LINEAR_KEY_BETA_CO: "lin_api_BETASECRET789",
+  LINEAR_CLIENT_ID_BETA_CO: "beta-client-id",
+  LINEAR_CLIENT_SECRET_BETA_CO: "beta-client-SECRETVALUE789",
   LINEAR_WEBHOOK_SECRET_BETA_CO: "",
 };
 
@@ -21,18 +24,26 @@ function yamlWith(workspaces: string): string {
   return `workspaces:\n${workspaces}`;
 }
 
-function entry(slug: string, role: string, key: string, secret: string, test = false): string {
+interface EntryEnv {
+  id?: string;
+  secret?: string;
+  webhook?: string;
+}
+
+function entry(slug: string, role: string, env: EntryEnv = {}, test = false): string {
+  const suffix = slug.toUpperCase().replace(/-/g, "_");
   return [
     `  - slug: ${slug}`,
     `    role: ${role}`,
-    `    api_key_env: ${key}`,
-    `    webhook_secret_env: ${secret}`,
+    `    client_id_env: ${env.id ?? `LINEAR_CLIENT_ID_${suffix}`}`,
+    `    client_secret_env: ${env.secret ?? `LINEAR_CLIENT_SECRET_${suffix}`}`,
+    `    webhook_secret_env: ${env.webhook ?? `LINEAR_WEBHOOK_SECRET_${suffix}`}`,
     `    test: ${test}`,
     "",
   ].join("\n");
 }
 
-const HUB = entry("markeye", "hub", "LINEAR_KEY_MARKEYE", "LINEAR_WEBHOOK_SECRET_MARKEYE");
+const HUB = entry("markeye", "hub");
 
 describe("parseWorkspaces", () => {
   it("reads every workspace in file order (R1)", () => {
@@ -40,21 +51,24 @@ describe("parseWorkspaces", () => {
       {
         slug: "markeye",
         role: "hub",
-        apiKeyEnv: "LINEAR_KEY_MARKEYE",
+        clientIdEnv: "LINEAR_CLIENT_ID_MARKEYE",
+        clientSecretEnv: "LINEAR_CLIENT_SECRET_MARKEYE",
         webhookSecretEnv: "LINEAR_WEBHOOK_SECRET_MARKEYE",
         test: false,
       },
       {
         slug: "acme",
         role: "client",
-        apiKeyEnv: "LINEAR_KEY_ACME",
+        clientIdEnv: "LINEAR_CLIENT_ID_ACME",
+        clientSecretEnv: "LINEAR_CLIENT_SECRET_ACME",
         webhookSecretEnv: "LINEAR_WEBHOOK_SECRET_ACME",
         test: true,
       },
       {
         slug: "beta-co",
         role: "client",
-        apiKeyEnv: "LINEAR_KEY_BETA_CO",
+        clientIdEnv: "LINEAR_CLIENT_ID_BETA_CO",
+        clientSecretEnv: "LINEAR_CLIENT_SECRET_BETA_CO",
         webhookSecretEnv: "LINEAR_WEBHOOK_SECRET_BETA_CO",
         test: false,
       },
@@ -69,47 +83,40 @@ describe("parseWorkspaces", () => {
   const bad: Array<[string, string, RegExp]> = [
     ["invalid YAML", "workspaces: [unclosed", /config\/workspaces\.yaml/],
     ["an empty list", "workspaces: []", /at least one/i],
-    [
-      "no hub",
-      yamlWith(entry("acme", "client", "LINEAR_KEY_ACME", "LINEAR_WEBHOOK_SECRET_ACME")),
-      /exactly one hub/,
-    ],
-    [
-      "two hubs",
-      yamlWith(HUB + entry("other", "hub", "LINEAR_KEY_OTHER", "LINEAR_WEBHOOK_SECRET_OTHER")),
-      /exactly one hub/,
-    ],
+    ["no hub", yamlWith(entry("acme", "client")), /exactly one hub/],
+    ["two hubs", yamlWith(HUB + entry("other", "hub")), /exactly one hub/],
     [
       "a duplicate slug",
-      yamlWith(HUB + entry("markeye", "client", "LINEAR_KEY_X", "LINEAR_WEBHOOK_SECRET_X")),
+      yamlWith(
+        HUB + entry("markeye", "client", { id: "X_ID", secret: "X_SECRET", webhook: "X_HOOK" }),
+      ),
       /slug "markeye" is listed twice/,
     ],
-    [
-      "a slug with capitals",
-      yamlWith(HUB + entry("Acme", "client", "LINEAR_KEY_ACME", "LINEAR_WEBHOOK_SECRET_ACME")),
-      /slug/,
-    ],
+    ["a slug with capitals", yamlWith(HUB + entry("Acme", "client")), /slug/],
     [
       "a lowercase env name",
-      yamlWith(HUB + entry("acme", "client", "linear_key_acme", "LINEAR_WEBHOOK_SECRET_ACME")),
-      /api_key_env/,
+      yamlWith(HUB + entry("acme", "client", { id: "linear_client_id_acme" })),
+      /client_id_env/,
     ],
     [
       "an env name shared by two workspaces",
-      yamlWith(HUB + entry("acme", "client", "LINEAR_KEY_MARKEYE", "LINEAR_WEBHOOK_SECRET_ACME")),
-      /LINEAR_KEY_MARKEYE is used by more than one workspace/,
+      yamlWith(HUB + entry("acme", "client", { secret: "LINEAR_CLIENT_SECRET_MARKEYE" })),
+      /LINEAR_CLIENT_SECRET_MARKEYE is used by more than one workspace/,
     ],
     [
-      "the same env name for key and secret",
-      yamlWith(HUB + entry("acme", "client", "LINEAR_KEY_ACME", "LINEAR_KEY_ACME")),
-      /LINEAR_KEY_ACME is used by more than one/,
+      "the same env name for two fields",
+      yamlWith(HUB + entry("acme", "client", { id: "ACME_SAME", secret: "ACME_SAME" })),
+      /ACME_SAME is used by more than one/,
     ],
-    [
-      "an unknown role",
-      yamlWith(HUB + entry("acme", "partner", "LINEAR_KEY_ACME", "LINEAR_WEBHOOK_SECRET_ACME")),
-      /role/,
-    ],
+    ["an unknown role", yamlWith(HUB + entry("acme", "partner")), /role/],
     ["a misspelled field", `${yamlWith(HUB)}    tset: true\n`, /tset/],
+    [
+      "the old personal key field",
+      yamlWith(
+        HUB.replace("    test: false", "    api_key_env: LINEAR_KEY_MARKEYE\n    test: false"),
+      ),
+      /api_key_env/,
+    ],
   ];
 
   for (const [what, text, message] of bad) {
@@ -139,24 +146,40 @@ describe("createRegistry", () => {
     expect(registry.get("acme").test).toBe(true);
   });
 
-  it("returns the trimmed key of the asked workspace only", () => {
+  it("returns the trimmed app credentials of the asked workspace only", () => {
     const registry = createRegistry(workspaces, fullEnv);
-    expect(registry.apiKey("acme")).toBe(SECRET_ACME_KEY);
-    expect(registry.apiKey("markeye")).toBe(SECRET_HUB_KEY);
+    expect(registry.appCredentials("acme")).toEqual({
+      clientId: "acme-client-id",
+      clientSecret: ACME_SECRET,
+    });
+    expect(registry.appCredentials("markeye")).toEqual({
+      clientId: "hub-client-id",
+      clientSecret: HUB_SECRET,
+    });
     expect(registry.webhookSecret("acme")).toBe("acme-webhook-secret");
   });
 
   it("fails closed on an unknown workspace (R2)", () => {
     const registry = createRegistry(workspaces, fullEnv);
     expect(() => registry.get("nobody")).toThrow(ConfigError);
-    expect(() => registry.apiKey("nobody")).toThrow(/unknown workspace "nobody"/);
+    expect(() => registry.appCredentials("nobody")).toThrow(/unknown workspace "nobody"/);
     expect(() => registry.webhookSecret("nobody")).toThrow(ConfigError);
   });
 
-  it("fails closed on a missing key and never falls back to another key (R2)", () => {
-    const registry = createRegistry(workspaces, { LINEAR_KEY_MARKEYE: SECRET_HUB_KEY });
-    expect(() => registry.apiKey("acme")).toThrow(ConfigError);
-    expect(() => registry.apiKey("acme")).toThrow(/LINEAR_KEY_ACME is empty or missing/);
+  it("fails closed on a missing client id or secret and never falls back (R2)", () => {
+    const onlyHub = {
+      LINEAR_CLIENT_ID_MARKEYE: "hub-client-id",
+      LINEAR_CLIENT_SECRET_MARKEYE: HUB_SECRET,
+      LINEAR_CLIENT_ID_ACME: "acme-client-id",
+    };
+    const registry = createRegistry(workspaces, onlyHub);
+    expect(() => registry.appCredentials("acme")).toThrow(ConfigError);
+    expect(() => registry.appCredentials("acme")).toThrow(
+      /LINEAR_CLIENT_SECRET_ACME is empty or missing/,
+    );
+    expect(() => registry.appCredentials("beta-co")).toThrow(
+      /LINEAR_CLIENT_ID_BETA_CO is empty or missing/,
+    );
   });
 
   it("fails closed on an empty webhook secret (R2)", () => {
@@ -167,18 +190,21 @@ describe("createRegistry", () => {
   });
 
   it("reads env when created, so later env changes do not leak in", () => {
-    const env: Record<string, string> = { LINEAR_KEY_MARKEYE: SECRET_HUB_KEY };
+    const env: Record<string, string> = { LINEAR_CLIENT_ID_ACME: "acme-client-id" };
     const registry = createRegistry(workspaces, env);
-    env.LINEAR_KEY_ACME = SECRET_ACME_KEY;
-    expect(() => registry.apiKey("acme")).toThrow(ConfigError);
+    env.LINEAR_CLIENT_SECRET_ACME = ACME_SECRET;
+    expect(() => registry.appCredentials("acme")).toThrow(ConfigError);
   });
 
-  it("never puts a key value into an error message", () => {
-    const registry = createRegistry(workspaces, { LINEAR_KEY_MARKEYE: SECRET_HUB_KEY });
+  it("never puts a secret value into an error message", () => {
+    const registry = createRegistry(workspaces, {
+      LINEAR_CLIENT_ID_MARKEYE: "hub-client-id",
+      LINEAR_CLIENT_SECRET_MARKEYE: HUB_SECRET,
+    });
     const messages: string[] = [];
     for (const call of [
-      () => registry.apiKey("acme"),
-      () => registry.apiKey("nobody"),
+      () => registry.appCredentials("acme"),
+      () => registry.appCredentials("nobody"),
       () => registry.webhookSecret("markeye"),
       () => registry.get("nobody"),
     ]) {
@@ -190,7 +216,7 @@ describe("createRegistry", () => {
     }
     expect(messages).toHaveLength(4);
     for (const message of messages) {
-      expect(message).not.toContain(SECRET_HUB_KEY);
+      expect(message).not.toContain(HUB_SECRET);
       expect(message).not.toContain("SECRETVALUE");
     }
   });

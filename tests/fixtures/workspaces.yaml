@@ -2,16 +2,19 @@
 workspaces:
   - slug: markeye
     role: hub
-    api_key_env: LINEAR_KEY_MARKEYE
+    client_id_env: LINEAR_CLIENT_ID_MARKEYE
+    client_secret_env: LINEAR_CLIENT_SECRET_MARKEYE
     webhook_secret_env: LINEAR_WEBHOOK_SECRET_MARKEYE
     test: false
   - slug: acme
     role: client
-    api_key_env: LINEAR_KEY_ACME
+    client_id_env: LINEAR_CLIENT_ID_ACME
+    client_secret_env: LINEAR_CLIENT_SECRET_ACME
     webhook_secret_env: LINEAR_WEBHOOK_SECRET_ACME
     test: true
   - slug: beta-co
     role: client
-    api_key_env: LINEAR_KEY_BETA_CO
+    client_id_env: LINEAR_CLIENT_ID_BETA_CO
+    client_secret_env: LINEAR_CLIENT_SECRET_BETA_CO
     webhook_secret_env: LINEAR_WEBHOOK_SECRET_BETA_CO
     test: false

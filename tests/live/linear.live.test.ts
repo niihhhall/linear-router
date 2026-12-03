@@ -11,13 +11,15 @@ const ports = createLinearPorts(registry);
 
 describe("live: Linear viewer per workspace", () => {
   for (const workspace of registry.list()) {
-    it(`${workspace.slug}: key works and opens its own workspace`, async () => {
+    it(`${workspace.slug}: the app token works and the router acts as the app`, async () => {
       const viewer = await ports.forWorkspace(workspace.slug).viewer();
       expect(viewer.userId).not.toBe("");
       expect(viewer.organizationId).not.toBe("");
-      // Print names only, never keys.
+      // The router must never act as the operator (MARKEYE-197).
+      expect(viewer.isApp).toBe(true);
+      // Print names only, never ids, secrets or tokens.
       console.log(
-        `${workspace.slug}: ${viewer.organizationName} (${viewer.urlKey}), user ${viewer.userName}`,
+        `${workspace.slug}: ${viewer.organizationName} (${viewer.urlKey}), acts as ${viewer.userName}, app ${viewer.isApp}`,
       );
     });
   }

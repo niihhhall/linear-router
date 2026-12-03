@@ -1,14 +1,17 @@
 # Registry of Linear workspaces. Env NAMES only, never values (tech rule 3).
+# The router acts as the OAuth app `Workspace Router` in each workspace (client credentials).
 # role: hub (the operator's main workspace) or client (one client per workspace).
 # test: true means test mode may write here.
 workspaces:
   - slug: markeye
     role: hub
-    api_key_env: LINEAR_KEY_MARKEYE
+    client_id_env: LINEAR_CLIENT_ID_MARKEYE
+    client_secret_env: LINEAR_CLIENT_SECRET_MARKEYE
     webhook_secret_env: LINEAR_WEBHOOK_SECRET_MARKEYE
     test: false
   - slug: especia
     role: client
-    api_key_env: LINEAR_KEY_ESPECIA
+    client_id_env: LINEAR_CLIENT_ID_ESPECIA
+    client_secret_env: LINEAR_CLIENT_SECRET_ESPECIA
     webhook_secret_env: LINEAR_WEBHOOK_SECRET_ESPECIA
     test: true

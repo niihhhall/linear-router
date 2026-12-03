@@ -26,10 +26,17 @@ describe("loadConfig", () => {
     copyRepoConfig();
     const { registry, guardrails } = loadConfig({
       root,
-      env: { LINEAR_KEY_MARKEYE: "lin_api_x", ROUTER_TEST_MODE: "1" },
+      env: {
+        LINEAR_CLIENT_ID_MARKEYE: "hub-id",
+        LINEAR_CLIENT_SECRET_MARKEYE: "hub-secret",
+        ROUTER_TEST_MODE: "1",
+      },
     });
     expect(registry.hub().slug).toBe("markeye");
-    expect(registry.apiKey("markeye")).toBe("lin_api_x");
+    expect(registry.appCredentials("markeye")).toEqual({
+      clientId: "hub-id",
+      clientSecret: "hub-secret",
+    });
     expect(registry.isTestMode()).toBe(true);
     expect(guardrails.maxWritesPerJob).toBe(50);
   });
