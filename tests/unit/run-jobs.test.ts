@@ -209,6 +209,18 @@ describe("worker (T07)", () => {
     expect(await processNextJob(deps)).toMatchObject({ status: "skipped", outcome: "not_linked" });
   });
 
+  it("routes a client comment webhook by its issue, and skips one off a linked project (T11)", async () => {
+    await webhook("w8c", "acme", "Comment", "create", {
+      data: { id: "client-k1", issueId: "client-unknown" },
+    });
+    expect(await processNextJob(deps)).toMatchObject({ status: "skipped", outcome: "not_linked" });
+    await webhook("w8d", "acme", "Comment", "create", { data: { id: "client-k2" } });
+    expect(await processNextJob(deps)).toMatchObject({
+      status: "skipped",
+      outcome: "not_on_issue",
+    });
+  });
+
   describe("handler registry (Wave 1)", () => {
     const calls: { type: string; side: string; dataId: string }[] = [];
     const clientIssue: WebhookHandlerSpec = {

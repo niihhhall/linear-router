@@ -15,6 +15,8 @@ const CopyPayload = z.object({ linkId: z.string().min(1), hubIssueId: z.string()
 
 const COMMENT_SKIPS: readonly CommentOutcome[] = [
   "unchanged",
+  "skipped_client_origin",
+  "skipped_hub_copy",
   "skipped_internal",
   "skipped_no_mirror",
   "skipped_not_linked",

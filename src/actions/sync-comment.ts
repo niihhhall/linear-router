@@ -8,8 +8,10 @@
  */
 
 import {
+  COMMENT_NOTE_CLIENT_REMOVED,
   COMMENT_NOTE_PRIVATE,
   COMMENT_NOTE_REMOVED,
+  clientCommentBody,
   commentHash,
   copiedCommentBody,
   isInternalComment,
@@ -18,7 +20,7 @@ import { matchesLastWrite } from "../domain/echo.js";
 import { GuardrailError } from "../domain/errors.js";
 import { hasLabel } from "../domain/link-plan.js";
 import { checkWriteCaps } from "./caps.js";
-import { CANCELED_HASH, type SyncDeps } from "./sync-issue.js";
+import { CANCELED_HASH, HUB_CLOSED_HASH, type SyncDeps } from "./sync-issue.js";
 
 export interface SyncCommentInput {
   hubCommentId: string;
@@ -31,6 +33,8 @@ export type CommentOutcome =
   | "updated"
   | "unchanged"
   | "redacted"
+  | "skipped_client_origin"
+  | "skipped_hub_copy"
   | "skipped_internal"
   | "skipped_no_mirror"
   | "skipped_not_linked";
@@ -69,6 +73,8 @@ export async function syncCommentOut(
     throw new GuardrailError(`comment ${input.hubCommentId} does not belong to issue ${issue.id}`);
   }
   const mapping = await store.findMappingByHubId(link.id, "comment", input.hubCommentId);
+  // A hub copy of a client comment (T11) never goes back out, not even as a removal note.
+  if (mapping?.lastWrittenSide === "hub") return { outcome: "skipped_client_origin", writes: 0 };
   const clientPort = ports.forWorkspace(link.clientSlug);
   const fields = { linkId: link.id, hubCommentId: input.hubCommentId, client: link.clientSlug };
   const logWrite = (step: string) =>
@@ -123,4 +129,116 @@ export async function syncCommentOut(
   await save(clientCommentId, hash);
   log.info("sync.comment", { ...fields, clientCommentId, outcome });
   return { outcome, writes: 1, clientCommentId };
+}
+
+export interface SyncCommentBackInput {
+  linkId: string;
+  clientCommentId: string;
+  /** The client issue the comment is on (from the webhook). */
+  clientIssueId: string;
+  jobId?: string;
+}
+
+/**
+ * A client comment on a mirrored issue goes to the hub issue (T11, R12): a `From <name> (<client>):`
+ * line plus the text exactly as written. An edit updates the hub copy; a client delete replaces the
+ * hub copy with a note. The router's own copies of hub comments never come back.
+ */
+export async function syncCommentBack(
+  input: SyncCommentBackInput,
+  deps: SyncDeps,
+): Promise<CommentResult> {
+  const { registry, ports, store, guardrails, log } = deps;
+  const now = deps.now ?? (() => new Date());
+  const link = await store.getLink(input.linkId);
+  if (!link) throw new GuardrailError(`link ${input.linkId} does not exist`);
+  if (link.status !== "active") return { outcome: "skipped_not_linked", writes: 0 };
+  const hubSlug = registry.hub().slug;
+  const hubPort = ports.forWorkspace(hubSlug);
+  const clientPort = ports.forWorkspace(link.clientSlug);
+
+  const issueMirror = await store.findMappingByClientId(link.id, "issue", input.clientIssueId);
+  if (
+    !issueMirror ||
+    issueMirror.lastHash === CANCELED_HASH ||
+    issueMirror.lastHash === HUB_CLOSED_HASH
+  )
+    return { outcome: "skipped_no_mirror", writes: 0 };
+  const hubIssue = await hubPort.getIssue(issueMirror.hubId);
+  if (
+    !hubIssue ||
+    hubIssue.projectId !== link.hubProjectId ||
+    hasLabel(hubIssue.labelNames, guardrails.internalLabel)
+  )
+    return { outcome: "skipped_no_mirror", writes: 0 };
+
+  const mapping = await store.findMappingByClientId(link.id, "comment", input.clientCommentId);
+  // The router's copy of a hub comment: never copied back.
+  if (mapping && mapping.lastWrittenSide !== "hub")
+    return { outcome: "skipped_hub_copy", writes: 0, clientCommentId: input.clientCommentId };
+
+  const comment = await clientPort.getComment(input.clientCommentId);
+  if (comment && comment.issueId !== input.clientIssueId) {
+    throw new GuardrailError(
+      `comment ${input.clientCommentId} does not belong to issue ${input.clientIssueId}`,
+    );
+  }
+  const fields = {
+    linkId: link.id,
+    clientCommentId: input.clientCommentId,
+    client: link.clientSlug,
+  };
+  const logWrite = (step: string) =>
+    store.appendLog({ jobId: input.jobId ?? null, linkId: link.id, step, result: "ok" });
+  const save = (hubId: string, lastHash: string) =>
+    store.saveMapping({
+      linkId: link.id,
+      entity: "comment",
+      hubId,
+      clientId: input.clientCommentId,
+      lastHash,
+      lastWrittenAt: now(),
+      lastWrittenSide: "hub",
+    });
+  const assertHubWrite = async () => {
+    if (!registry.isTestMode()) return;
+    const project = await hubPort.getProject(link.hubProjectId);
+    registry.assertWriteAllowed(hubSlug, { hubProjectName: project?.name ?? null });
+  };
+
+  if (comment === null) {
+    if (!mapping) return { outcome: "skipped_no_mirror", writes: 0 };
+    if (mapping.lastHash === REDACTED_HASH)
+      return { outcome: "unchanged", writes: 0, clientCommentId: input.clientCommentId };
+    await assertHubWrite();
+    await checkWriteCaps(store, guardrails, link.clientSlug, 1, now());
+    await hubPort.updateComment(mapping.hubId, COMMENT_NOTE_CLIENT_REMOVED);
+    await logWrite("write.hub.comment.redact");
+    await save(mapping.hubId, REDACTED_HASH);
+    log.info("sync.comment_back", { ...fields, hubCommentId: mapping.hubId, outcome: "redacted" });
+    return { outcome: "redacted", writes: 1, clientCommentId: input.clientCommentId };
+  }
+
+  const body = clientCommentBody(comment.authorName, link.clientSlug, comment.body);
+  const hash = commentHash(body);
+  if (mapping && matchesLastWrite(mapping, "hub", hash))
+    return { outcome: "unchanged", writes: 0, clientCommentId: input.clientCommentId };
+
+  await assertHubWrite();
+  await checkWriteCaps(store, guardrails, link.clientSlug, 1, now());
+  let hubCommentId: string;
+  let outcome: CommentOutcome;
+  if (mapping) {
+    await hubPort.updateComment(mapping.hubId, body);
+    await logWrite("write.hub.comment.update");
+    hubCommentId = mapping.hubId;
+    outcome = "updated";
+  } else {
+    hubCommentId = (await hubPort.createComment({ issueId: hubIssue.id, body })).id;
+    await logWrite("write.hub.comment.create");
+    outcome = "created";
+  }
+  await save(hubCommentId, hash);
+  log.info("sync.comment_back", { ...fields, hubCommentId, outcome });
+  return { outcome, writes: 1, clientCommentId: input.clientCommentId };
 }
