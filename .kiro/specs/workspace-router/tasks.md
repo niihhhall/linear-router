@@ -28,3 +28,7 @@ One task = one Linear issue = one PR where possible. Linear ids go in `.kiro/ste
 - [ ] T17 Failure alerts and `docs/troubleshooting.md` · R21
 - [ ] T18 Add-client command (check key, create webhook, add registry entry) · R22
 - [ ] T19 First real client link with operator, README walkthrough update, handover · R5 R6
+
+## Phase 4b: client GitHub copy (before T19 for clients who want their own repo)
+- [ ] T20 GitHub copy: reusable workflow `.github/workflows/client-mirror.yml` (copies `main` on push, deploy key secret, no force push, fails loudly), `docs/github-mirror.md` runbook, `github_repo` field in `config/workspaces.yaml` · R24 · infra
+- [ ] T21 Commit links: copy GitHub commit and PR links from hub issues to mirror issues with the address changed to the client repo · R25 · skill: sync

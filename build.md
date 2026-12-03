@@ -19,6 +19,7 @@ Setup only. Docs, steering files and the spec are written. No code yet. Next cod
 - Phase 2 (T11 to T12): two-way sync, project details and milestones.
 - Phase 3 (T13 to T15): MCP router for Kiro, local and hosted.
 - Phase 4 (T16 to T19): catch-up job, alerts, add-client command, first real client.
+- Phase 4b (T20 to T21): your repo copies itself to the client's GitHub repo on each push to main, and commit links show on the client's Linear issues. Runbook: `docs/github-mirror.md`.
 
 ## Future build
 - Each new client: run one add-client command, add one line to `config/workspaces.yaml`, set two env vars on Render.

@@ -38,3 +38,7 @@ EARS form. Tasks and code comments cite these ids.
 - R21 Alerts: WHEN a job fails after retries, THE SYSTEM SHALL send an alert with ids, error class, fix line and a link to the log.
 - R22 Add client: WHEN the operator runs the add-client command, THE SYSTEM SHALL check the key, create the webhook in that workspace and add the registry entry.
 - R23 Logs: THE SYSTEM SHALL log ids, workspace slug, step and error class only, never issue text, comment text or keys.
+
+## Client GitHub copy
+- R24 Repo copy: WHEN the operator pushes to `main` of a hub repo that has a client repo in the registry, THE SYSTEM SHALL push the same commits to `main` of that client repo with a deploy key for that repo only, and SHALL NOT force push.
+- R25 Commit links: WHEN a GitHub commit or PR link is attached to a mirrored hub issue, THE SYSTEM SHALL attach the same link to the mirror issue with the hub repo address changed to the client repo address, and SHALL skip PR links that do not exist in the client repo.

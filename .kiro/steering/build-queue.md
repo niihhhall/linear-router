@@ -23,11 +23,13 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 | 10 | T10 Sandbox test | OPEN | Needs sandbox client workspace |
 | 11 | T11 to T12 Phase 2 | OPEN | |
 | 12 | T13 to T15 Phase 3 MCP router | OPEN | |
-| 13 | T16 to T19 Phase 4 | OPEN | |
+| 13 | T16 to T18 Phase 4 | OPEN | |
+| 14 | T20 to T21 Client GitHub copy | OPEN | Added by operator 2026-11-02. Needs client repo and deploy key per client |
+| 15 | T19 First real client | OPEN | |
 
 ## Waiting on the operator
 1. Yes to the GitHub repo (private) and its name.
-2. Yes to the Linear project `Workspace Router` in Markeye, its team key, and the 19 issues T01 to T19.
+2. Yes to the Linear project `Workspace Router` in Markeye, its team key, and the 21 issues T01 to T21.
 3. Create a sandbox client workspace in Linear (free plan is fine) for tests.
 4. One Linear personal API key each for Markeye and the sandbox workspace, put in `.env` on this PC and later on Render. Never in chat.
 5. Admin access in each workspace (needed to create webhooks).

@@ -84,3 +84,17 @@ Every action: `run(job: Job, ctx: Ctx) -> StepResult { ok, writes, skipped?, err
 | LinearError | Other Linear API error | Read the log line and retry with `resync` |
 
 Retries: 3 with back off and jitter, then failed plus alert.
+
+## Client GitHub copy (T20, T21)
+```text
+operator pushes to hub repo main
+  -> GitHub Action client-mirror.yml (in the hub repo)
+  -> git push to client repo main with CLIENT_DEPLOY_KEY (no force)
+client repo -> Linear GitHub integration in the client workspace
+router: hub issue gets a commit/PR link -> same link on mirror issue, address changed to client repo
+```
+- Registry field per client: `github_repo` (for example `acme/acme-app`) and `hub_repos` (hub repos that copy to it).
+- Default: copy exactly, all folders, only `main`. Exact copy keeps commit ids the same, so commit links match (R25).
+- OPEN: if a client must not see `.kiro/` or `.agents/`, those folders leave the copy, commit ids change, and T21 links fall back to the client repo home page. Operator decides per client.
+- Only the operator pushes to a client repo. If the client repo has new commits, the push fails and the Action shows the error; it never overwrites.
+- PR links: a PR lives in the hub repo only, so T21 copies commit links and skips PR links unless the client repo has a PR with the same branch.
