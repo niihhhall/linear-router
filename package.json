@@ -25,7 +25,8 @@
     "start:worker": "tsx src/workers/worker.ts",
     "router:link": "tsx --env-file-if-exists=.env scripts/router-link.ts",
     "mcp": "tsx --env-file-if-exists=.env src/mcp/stdio.ts",
-    "reconcile": "tsx --env-file-if-exists=.env scripts/reconcile.ts"
+    "reconcile": "tsx --env-file-if-exists=.env scripts/reconcile.ts",
+    "router:add-client": "tsx --env-file-if-exists=.env scripts/add-client.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
