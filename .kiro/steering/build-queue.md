@@ -13,11 +13,12 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 | 0 | Docs and steering set up | none | DONE 2026-12-03: steering, spec, skills, build.md, README, CONTEXT, runbooks pushed to main of `niihhhall/linear-router` (private). Linear project and 21 issues created |
 | 1 | T01 Repo scaffold | MARKEYE-174 | DONE 2026-12-03: PR 1 merged by operator as `d3cbbc3`, CI green on main. Tested: lint, types, 31 unit tests, dash, code map and env checks. Open edge: no local gitleaks pre-commit hook (gitleaks not installed on the PC); CI runs it |
 | 2 | T02 Registry | MARKEYE-175 | DONE 2026-12-03: PR 2 merged by operator as `d029931`, CI green on main. Tested: 45 new unit tests (76 total); real `.env` check: both keys found, test mode blocks markeye and allows especia |
-| 3 | T03 Linear service | MARKEYE-176 | IN PROGRESS 2026-12-03: branch `markeye-176-linear-service`, plan in the Linear issue |
+| 3 | T03 Linear service | MARKEYE-176 | IN REVIEW 2026-12-03: PR 3 open, CI green, live check passed. Waits on operator merge |
 | 4 | T04 Database | MARKEYE-177 | |
 | 5 | T05 Webhook intake | MARKEYE-178 | |
 | 6 | T06 Link | MARKEYE-179 | |
-| 7 | T07 Issue sync out | MARKEYE-180 | |
+| 6a | Router identity for the echo guard | MARKEYE-197 | DISCOVERED 2026-12-03 in T03 live check: both keys act as the operator, so the actor echo guard would skip his own changes. Operator to choose: OAuth app with actor=app (recommended), bot user, or hash only. Blocks T07 |
+| 7 | T07 Issue sync out | MARKEYE-180 | Blocked by MARKEYE-197 |
 | 8 | T08 Comment sync out and privacy | MARKEYE-181 | |
 | 9 | T09 Render deploy | MARKEYE-182 | Needs Render access |
 | 10 | T10 Sandbox test | MARKEYE-183 | Test workspace: Especia |
