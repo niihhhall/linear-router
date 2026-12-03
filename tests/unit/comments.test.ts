@@ -88,11 +88,52 @@ describe("Linear service: comments", () => {
   });
 
   it("blocks the update in test mode for a workspace without test: true, and never repeats it after a server error", async () => {
-    const blocked = linearHarness([], fetchRegistry({ ROUTER_TEST_MODE: "1" }));
+    // Hub in test mode: the comment's issue is read, it is in no project, so the update is blocked.
+    const blocked = linearHarness(
+      [
+        data({
+          comments: {
+            nodes: [
+              {
+                id: "k1",
+                body: "x",
+                updatedAt: "2026-12-03T10:00:00.000Z",
+                user: null,
+                issue: { id: "i1" },
+              },
+            ],
+          },
+        }),
+        data({
+          issues: {
+            nodes: [
+              {
+                id: "i1",
+                identifier: "MRK-1",
+                title: "t",
+                description: null,
+                priority: 0,
+                estimate: null,
+                dueDate: null,
+                updatedAt: "2026-12-03T10:00:00.000Z",
+                archivedAt: null,
+                trashed: null,
+                state: { name: "Todo", type: "unstarted" },
+                project: null,
+                parent: null,
+                assignee: null,
+                labels: { nodes: [] },
+              },
+            ],
+          },
+        }),
+      ],
+      fetchRegistry({ ROUTER_TEST_MODE: "1" }),
+    );
     expect(
       (await caught(blocked.ports.forWorkspace("markeye").updateComment("k1", "x"))).name,
     ).toBe("GuardrailError");
-    expect(blocked.calls).toHaveLength(0);
+    expect(blocked.calls.some((c) => c.query.includes("commentUpdate"))).toBe(false);
     const h = linearHarness([status(502), data({ commentUpdate: { success: true } })]);
     expect((await caught(h.ports.forWorkspace("acme").updateComment("k1", "x"))).name).toBe(
       "LinearError",

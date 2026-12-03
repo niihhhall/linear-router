@@ -137,18 +137,83 @@ describe("Linear service: issue writes", () => {
     expect(h.calls[1]?.variables).toEqual({ input: { issueId: "c1", body: "Note" } });
   });
 
-  it("blocks every write in test mode for a workspace without test: true (R19)", async () => {
-    const h = linearHarness([], fetchRegistry({ ROUTER_TEST_MODE: "1" }));
-    const port = h.ports.forWorkspace("markeye");
-    for (const call of [
-      () => port.createIssue(write),
-      () => port.updateIssue("x", { title: "t" }),
-      () => port.createIssueLabel({ teamId: "t", name: "n" }),
-      () => port.createComment({ issueId: "x", body: "b" }),
-    ]) {
-      expect(await caught(call())).toBeInstanceOf(GuardrailError);
-    }
-    expect(h.calls).toHaveLength(0);
+  describe("test mode hub rule (R19): hub writes only inside Router Test", () => {
+    const testMode = () => fetchRegistry({ ROUTER_TEST_MODE: "1" });
+    const project = (name: string, id = "p1") =>
+      data({ projects: { nodes: [{ id, name, labels: { nodes: [] }, teams: { nodes: [] } }] } });
+    const issue = (projectId: string | null) =>
+      data({
+        issues: { nodes: [{ ...ISSUE_NODE, project: projectId ? { id: projectId } : null }] },
+      });
+
+    it("blocks a hub label before any request", async () => {
+      const h = linearHarness([], testMode());
+      const err = await caught(
+        h.ports.forWorkspace("markeye").createIssueLabel({ teamId: "t", name: "n" }),
+      );
+      expect(err).toBeInstanceOf(GuardrailError);
+      expect(h.calls).toHaveLength(0);
+    });
+
+    it("blocks a hub issue create in another project after reading its name", async () => {
+      const h = linearHarness([project("Other", "p9")], testMode());
+      expect(await caught(h.ports.forWorkspace("markeye").createIssue(write))).toBeInstanceOf(
+        GuardrailError,
+      );
+      expect(h.calls).toHaveLength(1);
+    });
+
+    it("blocks a hub issue update outside Router Test and sends no update", async () => {
+      const h = linearHarness([issue("p1"), project("Other")], testMode());
+      expect(
+        await caught(h.ports.forWorkspace("markeye").updateIssue("x", { title: "t" })),
+      ).toBeInstanceOf(GuardrailError);
+      expect(h.calls.some((c) => c.query.includes("issueUpdate"))).toBe(false);
+    });
+
+    it("blocks a hub issue without a project", async () => {
+      const h = linearHarness([issue(null)], testMode());
+      expect(
+        await caught(h.ports.forWorkspace("markeye").updateIssue("x", { title: "t" })),
+      ).toBeInstanceOf(GuardrailError);
+    });
+
+    it("blocks moving a hub issue out of Router Test", async () => {
+      const h = linearHarness(
+        [issue("p1"), project("Router Test"), project("Other", "p2")],
+        testMode(),
+      );
+      expect(
+        await caught(h.ports.forWorkspace("markeye").updateIssue("x", { projectId: "p2" })),
+      ).toBeInstanceOf(GuardrailError);
+      expect(h.calls.some((c) => c.query.includes("issueUpdate"))).toBe(false);
+    });
+
+    it("sends a hub comment on an issue in Router Test", async () => {
+      const h = linearHarness(
+        [
+          issue("p1"),
+          project("Router Test"),
+          data({ commentCreate: { success: true, comment: { id: "k1" } } }),
+        ],
+        testMode(),
+      );
+      expect(
+        await h.ports.forWorkspace("markeye").createComment({ issueId: "x", body: "b" }),
+      ).toEqual({ id: "k1" });
+      expect(h.calls).toHaveLength(3);
+    });
+
+    it("makes no extra read for a test client or with test mode off", async () => {
+      const created = () =>
+        data({ issueCreate: { success: true, issue: { id: "c1", identifier: "ACM-1" } } });
+      const client = linearHarness([created()], testMode());
+      await client.ports.forWorkspace("acme").createIssue(write);
+      expect(client.calls).toHaveLength(1);
+      const off = linearHarness([created()]);
+      await off.ports.forWorkspace("markeye").createIssue(write);
+      expect(off.calls).toHaveLength(1);
+    });
   });
 
   it("never repeats an issue write after a server error", async () => {

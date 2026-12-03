@@ -461,7 +461,28 @@ export function createLinearPorts(
       }
     }
 
-    return {
+    /**
+     * Test mode hub rule (R19), second check right before the write: a hub write in test mode must
+     * land in the hub project named `Router Test`, read from Linear here. Anything else calls the
+     * registry with no scope, as before, with no extra read.
+     */
+    const assertWrite = async (projectIds?: () => Promise<(string | null)[]>): Promise<void> => {
+      const ws = registry.get(slug);
+      if (!registry.isTestMode() || ws.role !== "hub" || ws.test || !projectIds) {
+        registry.assertWriteAllowed(slug);
+        return;
+      }
+      const ids = await projectIds();
+      if (ids.length === 0) registry.assertWriteAllowed(slug);
+      for (const id of ids) {
+        const name = id === null ? null : ((await port.getProject(id))?.name ?? null);
+        registry.assertWriteAllowed(slug, { hubProjectName: name });
+      }
+    };
+    const issueProject = async (issueId: string) =>
+      (await port.getIssue(issueId))?.projectId ?? null;
+
+    const port: LinearPort = {
       viewer: () =>
         run("viewer", async (): Promise<LinearViewer> => {
           const parsed = ViewerData.safeParse(await graphql(VIEWER_QUERY));
@@ -542,7 +563,7 @@ export function createLinearPorts(
         }),
 
       createProject: async (input) => {
-        registry.assertWriteAllowed(slug); // test mode: test workspaces only (R19)
+        await assertWrite(); // test mode: test workspaces only, never a new hub project (R19)
         return run(
           "project.create",
           async () => {
@@ -612,7 +633,7 @@ export function createLinearPorts(
         }),
 
       createIssue: async (input) => {
-        registry.assertWriteAllowed(slug);
+        await assertWrite(async () => [input.projectId]);
         return run(
           "issue.create",
           async () => {
@@ -630,7 +651,10 @@ export function createLinearPorts(
       },
 
       updateIssue: async (issueId, input) => {
-        registry.assertWriteAllowed(slug);
+        await assertWrite(async () => [
+          await issueProject(issueId),
+          ...(input.projectId !== undefined ? [input.projectId] : []),
+        ]);
         await run(
           "issue.update",
           async () => {
@@ -647,7 +671,7 @@ export function createLinearPorts(
       },
 
       createIssueLabel: async (input) => {
-        registry.assertWriteAllowed(slug);
+        await assertWrite();
         return run(
           "label.create",
           async () => {
@@ -665,7 +689,7 @@ export function createLinearPorts(
       },
 
       createComment: async (input) => {
-        registry.assertWriteAllowed(slug);
+        await assertWrite(async () => [await issueProject(input.issueId)]);
         return run(
           "comment.create",
           async () => {
@@ -700,7 +724,10 @@ export function createLinearPorts(
         }),
 
       updateComment: async (commentId, body) => {
-        registry.assertWriteAllowed(slug);
+        await assertWrite(async () => {
+          const comment = await port.getComment(commentId);
+          return [comment ? await issueProject(comment.issueId) : null];
+        });
         await run(
           "comment.update",
           async () => {
@@ -717,6 +744,7 @@ export function createLinearPorts(
         );
       },
     };
+    return port;
   }
 
   return {
