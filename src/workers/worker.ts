@@ -5,10 +5,12 @@
 
 import { recordWorkspaces } from "../actions/bootstrap.js";
 import { ConfigError } from "../domain/errors.js";
+import { createWebhookAlerts } from "../services/alert-webhook.js";
 import { loadConfig } from "../services/config.js";
 import { createJsonLog } from "../services/json-log.js";
 import { createLinearPorts } from "../services/linear.js";
 import { createPostgresStore } from "../services/postgres-store.js";
+import { runReconcileLoop } from "./reconcile-loop.js";
 import { runWorker } from "./run-jobs.js";
 
 const log = createJsonLog();
@@ -35,7 +37,19 @@ async function main(): Promise<void> {
   process.once("SIGTERM", () => stop("SIGTERM"));
   process.once("SIGINT", () => stop("SIGINT"));
 
-  await runWorker({ registry, ports, store, guardrails, log }, { signal: controller.signal });
+  const alerts = createWebhookAlerts({
+    url: process.env.ALERT_WEBHOOK_URL ?? null,
+    log,
+    logUrl: process.env.RENDER_SERVICE_ID
+      ? `https://dashboard.render.com/worker/${process.env.RENDER_SERVICE_ID}/logs`
+      : null,
+  });
+  const deps = { registry, ports, store, guardrails, log, alerts };
+  // Jobs and the 15 minute catch-up (T16) run side by side until stopped.
+  await Promise.all([
+    runWorker(deps, { signal: controller.signal }),
+    runReconcileLoop(deps, { signal: controller.signal }),
+  ]);
   await store.close();
   log.info("worker.stopped", {});
 }

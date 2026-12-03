@@ -32,6 +32,7 @@ export function createMemoryStore(): StorePort {
   const jobsByDelivery = new Map<string, string>();
   const links = new Map<string, Link>();
   const mappings = new Map<string, EntityMapping>();
+  const cursors = new Map<string, Date>();
   const log: SyncLogRow[] = [];
   let seq = 0;
 
@@ -163,6 +164,14 @@ export function createMemoryStore(): StorePort {
         )
         .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
         .map((l) => copy(l));
+    },
+    async getCursor(linkId, side) {
+      const at = cursors.get(`${linkId}:${side}`);
+      return at ? new Date(at.getTime()) : null;
+    },
+    async setCursor(linkId, side, lastSeenUpdatedAt) {
+      if (!links.has(linkId)) throw new GuardrailError(`link ${linkId} does not exist`);
+      cursors.set(`${linkId}:${side}`, new Date(lastSeenUpdatedAt.getTime()));
     },
     async findLiveLinkByClientProject(clientSlug, clientProjectId) {
       const link = [...links.values()].find(

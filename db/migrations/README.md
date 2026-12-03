@@ -10,8 +10,8 @@ The Wave 1 groundwork needs no schema, so it has no migration.
 | 0001 | done | `0001_init.sql` |
 | 0002 | done | `0002_two_way.sql`: sync back (T11) |
 | 0003 | done | `0003_phase2.sql`: project details (T12), documents (T22), cycles (T23) |
-| 0004 | Lane 3 | MCP (T13 to T15) |
-| 0005 | Lane 4 | Alerts, catch-up cursors, GitHub links (T16 to T21) |
+| 0004 | released | MCP (T13 to T15) needed no schema |
+| 0005 | done | `0005_phase4.sql`: catch-up cursors (T16) |
 
 Rules:
 - One file per lane, named `000N_<short_name>.sql`. A lane that needs a second file takes the next free number (0006 and up) and writes it here.

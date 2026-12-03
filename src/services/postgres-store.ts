@@ -318,6 +318,23 @@ export function createPostgresStore(url: string, options: PostgresStoreOptions =
       `;
       return rows.map(toLink);
     },
+    async getCursor(linkId, side) {
+      if (!UUID.test(linkId)) return null;
+      const rows = await sql<{ last_seen_updated_at: Date }[]>`
+        select last_seen_updated_at from cursors where link_id = ${linkId} and side = ${side}
+      `;
+      return rows[0]?.last_seen_updated_at ?? null;
+    },
+    async setCursor(linkId, side, lastSeenUpdatedAt) {
+      if (!UUID.test(linkId)) throw new GuardrailError(`link ${linkId} does not exist`);
+      await guarded(
+        () => sql`
+          insert into cursors (link_id, side, last_seen_updated_at)
+          values (${linkId}, ${side}, ${lastSeenUpdatedAt})
+          on conflict (link_id, side) do update set last_seen_updated_at = excluded.last_seen_updated_at
+        `,
+      );
+    },
     async findLiveLinkByClientProject(clientSlug, clientProjectId) {
       const rows = await sql<LinkRow[]>`
         select * from links

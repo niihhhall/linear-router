@@ -209,6 +209,21 @@ export function storeContract(label: string, fresh: () => Promise<StorePort>): v
         expect((await store.listLinks({ clientSlug: "acme" })).map((l) => l.id)).toEqual([b.id]);
       });
 
+      it("keeps a catch-up cursor per link and side (T16)", async () => {
+        const link = await store.createLink({ ...newLink, clientProjectId: "client-p1" });
+        expect(await store.getCursor(link.id, "hub")).toBeNull();
+        const a = new Date("2026-12-03T10:00:00.000Z");
+        const b = new Date("2026-12-03T11:00:00.000Z");
+        await store.setCursor(link.id, "hub", a);
+        await store.setCursor(link.id, "client", b);
+        await store.setCursor(link.id, "hub", b);
+        expect((await store.getCursor(link.id, "hub"))?.toISOString()).toBe(b.toISOString());
+        expect((await store.getCursor(link.id, "client"))?.toISOString()).toBe(b.toISOString());
+        expect(
+          await rejects(store.setCursor("00000000-0000-4000-8000-000000000000", "hub", a)),
+        ).toBeInstanceOf(GuardrailError);
+      });
+
       it("finds a live link by client workspace and client project (T11)", async () => {
         const link = await store.createLink({ ...newLink, clientProjectId: "client-p1" });
         expect(await store.findLiveLinkByClientProject("acme", "client-p1")).toEqual(link);

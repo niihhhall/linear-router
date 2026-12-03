@@ -176,6 +176,10 @@ export interface StorePort {
   /** Mappings of one kind on one link (test mode issue limit, R19). */
   countMappings(linkId: string, entity: EntityKind): Promise<number>;
 
+  /** Catch-up cursor (T16): the newest `updatedAt` seen on one side of a link, or null. */
+  getCursor(linkId: string, side: Side): Promise<Date | null>;
+  setCursor(linkId: string, side: Side, lastSeenUpdatedAt: Date): Promise<void>;
+
   appendLog(entry: SyncLogEntry): Promise<void>;
   listLog(filter: { jobId?: string; linkId?: string }): Promise<SyncLogRow[]>;
 
