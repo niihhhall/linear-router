@@ -1,6 +1,6 @@
 # Runbook: Render
 
-Status: live since 2026-12-03 (T09). Region: singapore. Test mode is on (`ROUTER_TEST_MODE=1`).
+Status: live since 2026-12-03 (T09). Region: singapore. Test mode OFF since 2026-12-03 (`ROUTER_TEST_MODE=0`, operator yes, for real Especia work); the `internal` rule, no deletes and the write caps stay on.
 Plans: web and worker `starter` (0.5 CPU, 512 MB, 7 USD per month each), Postgres `basic_256mb` with 1 GB (about 6.30 USD per month).
 
 ## Services
@@ -18,7 +18,7 @@ The same Render account runs other live services (outreach, alexreview, omnichy,
 ## Env vars (names only, values in the Render dashboard and in `.env` on the dev PC)
 - `NODE_VERSION=22`
 - `DATABASE_URL` (internal URL of `router-db`; the dev PC `.env` holds the external URL)
-- `ROUTER_TEST_MODE` (`1` until go-live)
+- `ROUTER_TEST_MODE` (`0` since 2026-12-03, operator yes; set `1` to go back to test mode)
 - Per workspace: `LINEAR_CLIENT_ID_<SLUG>`, `LINEAR_CLIENT_SECRET_<SLUG>`, `LINEAR_WEBHOOK_SECRET_<SLUG>` (set for `MARKEYE` and `ESPECIA` on both services)
 - `MCP_BEARER_TOKEN` on `router-web` only (hosted MCP, set 2026-12-03, 48 characters; see `docs/mcp.md`)
 - `ALERT_WEBHOOK_URL` on `router-worker` (T17, Slack incoming webhook). Not set yet: alerts go to the worker log as `alert.not_configured`.
