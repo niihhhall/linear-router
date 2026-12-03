@@ -44,8 +44,8 @@ Last updated: 2026-12-03.
 - Postgres: the store contract (25 tests) runs on a throwaway Postgres 17 in CI on every push; `pnpm db:migrate` runs there too.
 - Live, read-only (`pnpm test:live`, dev PC, needs `.env`): both workspaces act as `Workspace Router`; teams, team context, issue and comment lookups work. Last run 2026-12-03.
 - Read-only dry run: `Especia Build Updates` with `Especia - Build Updates`, team ESP, 0 issues on each side.
-- Render (T09, 2026-12-03): health ok with 2 workspaces; a wrong signature gets 401; a signed synthetic webhook is queued and the worker skips it as `not_linked`.
-- Not tested yet: a delivery sent by Linear itself and a real write to Linear (both T10), two-way sync (Phase 2), MCP (Phase 3).
+- Render (T09, 2026-12-03): health ok with 2 workspaces; a wrong signature gets 401; a signed synthetic webhook is queued and the worker skips it as `not_linked`; real Markeye deliveries (issue and comment) arrive and are skipped as not linked.
+- Not tested yet: a real write to Linear (T10), two-way sync (Phase 2), MCP (Phase 3).
 
 ## Known limits
 - A crash between creating an issue in Linear and saving its match can make a duplicate on retry.

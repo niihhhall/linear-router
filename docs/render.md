@@ -43,4 +43,5 @@ New client: create the same webhook in the client workspace (Settings, API, Webh
 - First deploys of commit `fdc982b` live on both services; migration ran in pre-deploy.
 - Health check returned ok with 2 workspaces.
 - A synthetic webhook with a wrong signature got HTTP 401 (`SignatureError`); a correctly signed one got HTTP 200, was queued and the worker skipped it as `not_linked`. No Linear write.
-- Not yet seen: a delivery sent by Linear itself. The first real change in a watched team (T10) will show it.
+- Real Linear deliveries: closing MARKEYE-182 and its comment in Markeye arrived as an Issue job and a Comment job; both were skipped as not linked. No Linear write.
+- Every push to `main` redeploys both services, docs pushes too.
