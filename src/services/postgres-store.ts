@@ -354,6 +354,21 @@ export function createPostgresStore(url: string, options: PostgresStoreOptions =
       return rows[0] ? toMapping(rows[0]) : null;
     },
 
+    async countWrites(clientSlug, since) {
+      const rows = await sql<{ n: string }[]>`
+        select count(*)::text as n from sync_log s join links l on l.id = s.link_id
+        where l.client_slug = ${clientSlug} and s.result = 'ok' and s.step like 'write.%' and s.at >= ${since}
+      `;
+      return Number(rows[0]?.n ?? 0);
+    },
+    async countMappings(linkId, entity) {
+      if (!UUID.test(linkId)) return 0;
+      const rows = await sql<{ n: string }[]>`
+        select count(*)::text as n from entity_map where link_id = ${linkId} and entity = ${entity}
+      `;
+      return Number(rows[0]?.n ?? 0);
+    },
+
     async appendLog(entry) {
       if (!STEP_CODE.test(entry.step)) {
         throw new GuardrailError("sync log step must be a short code such as write.issue");

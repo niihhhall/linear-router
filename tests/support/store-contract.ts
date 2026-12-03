@@ -317,6 +317,71 @@ export function storeContract(label: string, fresh: () => Promise<StorePort>): v
       });
     });
 
+    describe("counters for caps (R18, R19)", () => {
+      it("counts ok writes of one client workspace since a time", async () => {
+        await store.upsertWorkspace({
+          ...ACME,
+          slug: "beta",
+          linearOrgId: "org-beta",
+          routerUserId: "app-beta",
+        });
+        const a = await store.createLink({
+          hubProjectId: "hub-a",
+          clientSlug: "acme",
+          clientTeamId: "t",
+        });
+        const b = await store.createLink({
+          hubProjectId: "hub-b",
+          clientSlug: "beta",
+          clientTeamId: "t",
+        });
+        const before = new Date(Date.now() - 60_000);
+        await store.appendLog({ linkId: a.id, step: "write.issue.create", result: "ok" });
+        await store.appendLog({ linkId: a.id, step: "write.label.create", result: "ok" });
+        await store.appendLog({
+          linkId: a.id,
+          step: "write.issue.update",
+          result: "failed",
+          errorClass: "LinearError",
+        });
+        await store.appendLog({ linkId: a.id, step: "plan.check", result: "ok" });
+        await store.appendLog({ linkId: b.id, step: "write.issue.create", result: "ok" });
+        expect(await store.countWrites("acme", before)).toBe(2);
+        expect(await store.countWrites("beta", before)).toBe(1);
+        expect(await store.countWrites("acme", new Date(Date.now() + 60_000))).toBe(0);
+        expect(await store.countWrites("nobody", before)).toBe(0);
+      });
+
+      it("counts mappings of one link and kind", async () => {
+        const a = await store.createLink({
+          hubProjectId: "hub-a",
+          clientSlug: "acme",
+          clientTeamId: "t",
+        });
+        const b = await store.createLink({
+          hubProjectId: "hub-b",
+          clientSlug: "acme",
+          clientTeamId: "t",
+        });
+        const m = (linkId: string, entity: "issue" | "comment", n: number) => ({
+          linkId,
+          entity,
+          hubId: `h${n}`,
+          clientId: `c${n}`,
+          lastHash: null,
+          lastWrittenAt: null,
+          lastWrittenSide: null,
+        });
+        await store.saveMapping(m(a.id, "issue", 1));
+        await store.saveMapping(m(a.id, "issue", 2));
+        await store.saveMapping(m(a.id, "comment", 3));
+        await store.saveMapping(m(b.id, "issue", 4));
+        expect(await store.countMappings(a.id, "issue")).toBe(2);
+        expect(await store.countMappings(a.id, "comment")).toBe(1);
+        expect(await store.countMappings(b.id, "issue")).toBe(1);
+      });
+    });
+
     describe("sync log (tech rule 8)", () => {
       it("keeps entries in order with codes, ids and conflict field names", async () => {
         const link = await store.createLink({

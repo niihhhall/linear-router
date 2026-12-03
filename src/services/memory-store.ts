@@ -204,6 +204,21 @@ export function createMemoryStore(): StorePort {
       return found ? copy(found) : null;
     },
 
+    async countWrites(clientSlug, since) {
+      return log.filter(
+        (r) =>
+          r.result === "ok" &&
+          r.step.startsWith("write.") &&
+          r.at.getTime() >= since.getTime() &&
+          r.linkId !== null &&
+          links.get(r.linkId)?.clientSlug === clientSlug,
+      ).length;
+    },
+    async countMappings(linkId, entity) {
+      return [...mappings.values()].filter((m) => m.linkId === linkId && m.entity === entity)
+        .length;
+    },
+
     async appendLog(entry) {
       if (!STEP_CODE.test(entry.step)) {
         throw new GuardrailError("sync log step must be a short code such as write.issue");

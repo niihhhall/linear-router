@@ -167,6 +167,11 @@ export interface StorePort {
     clientId: string,
   ): Promise<EntityMapping | null>;
 
+  /** Ok `write.*` sync log rows for links of this client workspace since a time (hourly cap, R18). */
+  countWrites(clientSlug: string, since: Date): Promise<number>;
+  /** Mappings of one kind on one link (test mode issue limit, R19). */
+  countMappings(linkId: string, entity: EntityKind): Promise<number>;
+
   appendLog(entry: SyncLogEntry): Promise<void>;
   listLog(filter: { jobId?: string; linkId?: string }): Promise<SyncLogRow[]>;
 
