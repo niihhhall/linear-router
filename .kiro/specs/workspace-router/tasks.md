@@ -10,7 +10,7 @@ One task = one Linear issue = one PR where possible. Linear ids go in `.kiro/ste
 - [x] T05 Webhook intake: signature and timestamp check, store job, dedupe · R3 R4 · skill: intake
 - [x] T06 Link: `client:<slug>` label proposal, operator confirm, create mirror project, first copy within caps; or link to an existing client project with a title match plan the operator confirms first (operator choice A, 2026-12-03) · R5 R6 R7 R28 · skill: link
 - [x] T07 Issue sync out: field mapping, state mapping, labels, assignee by email, sub-issues · R8 R11 · skill: sync
-- [ ] T08 Comment sync out and privacy rule · R9 R10 · skill: sync
+- [x] T08 Comment sync out and privacy rule · R9 R10 · skill: sync
 - [ ] T09 Render deploy: `render.yaml` (web, worker, db), `docs/render.md`, `/healthz` · infra
 - [ ] T10 Sandbox test: one hub project `Router Test`, max 5 issues, results in `build.md` · R19
 
