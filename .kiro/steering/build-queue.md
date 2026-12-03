@@ -46,6 +46,7 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 ## Keys (names only, values in `.env` on this PC)
 - `LINEAR_KEY_MARKEYE`: checked 2026-12-03, works (workspace Markeye).
 - `LINEAR_KEY_ESPECIA`: checked 2026-12-03, works (workspace Especia).
+- `RENDER_API_KEY`: checked 2026-12-03, works (Render workspace Markeye, team). For the agent only: never copied to a Render service env. The account already runs 6 other live services (outreach, alexreview, omnichy, whatsapp agent, codeverity); the router only creates and changes services named `router-*`, and asks the operator before any create, change or delete.
 - Test workspace: Especia (`especia`, `test: true`). Operator decision 2026-12-03: use Especia for tests, no separate sandbox workspace. Test mode limits still apply (max 5 issues, router-created test data is removed after each test with operator yes).
 
 ## Housekeeping
