@@ -27,6 +27,8 @@ export interface HubIssue {
   assigneeEmail: string | null;
   parentId: string | null;
   projectId: string | null;
+  /** The issue's team. Set by the Linear service; needed to pick a state when writing back (T11). */
+  teamId?: string;
   updatedAt: string;
   archivedAt: string | null;
   trashed: boolean;
@@ -72,7 +74,8 @@ const CLIENT_LABEL = /^client:/i;
 
 const byPosition = (a: ClientState, b: ClientState) => a.position - b.position;
 
-function pickState(
+/** The state of the same name and type in a team, else the first of the same type (both ways). */
+export function pickState(
   hubState: { name: string; type: string },
   states: readonly ClientState[],
 ): string {

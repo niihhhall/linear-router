@@ -72,7 +72,7 @@ const TEAMS = "query RouterTeams { teams(first: 100) { nodes { id key name } } }
 const PROJECT_CREATE = `mutation RouterProjectCreate($name: String!, $teamIds: [String!]!) { projectCreate(input: { name: $name, teamIds: $teamIds }) { success project { ${PROJECT_FIELDS} } } }`;
 
 const ISSUE_BY_ID =
-  "query RouterIssue($id: ID!) { issues(filter: { id: { eq: $id } }, includeArchived: true, first: 1) { nodes { id identifier title description priority estimate dueDate updatedAt archivedAt trashed state { name type } project { id } parent { id } assignee { email } labels(first: 50) { nodes { name } } } } }";
+  "query RouterIssue($id: ID!) { issues(filter: { id: { eq: $id } }, includeArchived: true, first: 1) { nodes { id identifier title description priority estimate dueDate updatedAt archivedAt trashed state { name type } team { id } project { id } parent { id } assignee { email } labels(first: 50) { nodes { name } } } } }";
 const TEAM_CONTEXT =
   "query RouterTeamContext($id: ID!) { teams(filter: { id: { eq: $id } }, first: 1) { nodes { issueEstimationType states(first: 100) { nodes { id name type position } } } } }";
 const TEAM_LABELS =
@@ -122,6 +122,7 @@ const IssueData = z.object({
         archivedAt: z.string().nullable(),
         trashed: z.boolean().nullable(),
         state: z.object({ name: z.string(), type: z.string() }),
+        team: z.object({ id: z.string() }).nullish(),
         project: z.object({ id: z.string() }).nullable(),
         parent: z.object({ id: z.string() }).nullable(),
         assignee: z.object({ email: z.string().nullable() }).nullable(),
@@ -600,6 +601,7 @@ export function createLinearPorts(
             assigneeEmail: n.assignee?.email ?? null,
             parentId: n.parent?.id ?? null,
             projectId: n.project?.id ?? null,
+            ...(n.team ? { teamId: n.team.id } : {}),
             updatedAt: n.updatedAt,
             archivedAt: n.archivedAt,
             trashed: n.trashed === true,
