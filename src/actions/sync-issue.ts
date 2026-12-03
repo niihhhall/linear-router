@@ -15,6 +15,7 @@
 import type { IssueUpdateInput, LinearPort, LinearPorts } from "../adapters/linear-port.js";
 import type { LogPort } from "../adapters/log-port.js";
 import type { EntityMapping, Link, StorePort } from "../adapters/store-port.js";
+import { matchCycle } from "../domain/cycles.js";
 import { matchesLastWrite } from "../domain/echo.js";
 import { GuardrailError, MappingError } from "../domain/errors.js";
 import type { Guardrails } from "../domain/guardrails.js";
@@ -309,7 +310,31 @@ async function mapFor(c: Ctx, issue: HubIssue, ctx: ClientContext): Promise<Mapp
     ? ((await c.deps.store.findMappingByHubId(c.link.id, "issue", issue.parentId))?.clientId ??
       null)
     : null;
-  return mapIssue(issue, ctx, { internalLabel: c.deps.guardrails.internalLabel, parentClientId });
+  const cycleClientId = await clientCycleFor(c, issue);
+  return mapIssue(issue, ctx, {
+    internalLabel: c.deps.guardrails.internalLabel,
+    parentClientId,
+    ...(cycleClientId !== undefined ? { cycleClientId } : {}),
+  });
+}
+
+/**
+ * The client team cycle for the hub issue's cycle (T23, R27). Null: the hub issue is in no cycle,
+ * so the copy leaves its cycle. Undefined: leave the copy's cycle as it is (cycle unknown, client
+ * team without cycles, or no matching client cycle). Not kept in the entity map: two hub cycles can
+ * fall in one longer client cycle, and a client item maps to one hub item only.
+ */
+async function clientCycleFor(c: Ctx, issue: HubIssue): Promise<string | null | undefined> {
+  if (issue.cycle === undefined) return undefined;
+  if (issue.cycle === null) return null;
+  const team = await c.clientPort.listTeamCycles(c.link.clientTeamId);
+  if (!team.cyclesEnabled) return undefined;
+  const match = matchCycle(issue.cycle, team.cycles);
+  if (!match) {
+    c.deps.log.info("sync.cycle_no_match", { linkId: c.link.id, hubCycleId: issue.cycle.id });
+    return undefined;
+  }
+  return match.id;
 }
 
 async function createMissingLabels(c: Ctx, mapped: MappedIssue): Promise<string[]> {
@@ -438,6 +463,7 @@ async function reconcile(
       input.labelIds = await createMissingLabels(c, mapped);
       input.assigneeId = mapped.write.assigneeId;
       input.parentId = mapped.write.parentId;
+      if (mapped.write.cycleId !== undefined) input.cycleId = mapped.write.cycleId;
     }
     await c.clientPort.updateIssue(mapping.clientId, input);
     await logWrite(c, "write.issue.update");
