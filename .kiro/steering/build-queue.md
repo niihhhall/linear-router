@@ -3,42 +3,47 @@ inclusion: always
 ---
 # Build queue (source of truth after any chat summary)
 
-Set by the operator on 2026-11-02. Linear (project `Workspace Router`, once created) and this file are the record. If a chat summary and this file disagree, this file and Linear win. Read this file at the start of every session and after every summary, then tell the operator which item is next.
+Set by the operator on 2026-11-02. Linear (project `Workspace Router`, `P-MARKEYE-11`, team `MARKEYE`) and this file are the record. If a chat summary and this file disagree, this file and Linear win. Read this file at the start of every session and after every summary, then tell the operator which item is next.
 
 Reminder for every session: the operator chose Option 2 (build our own sync) on 2026-11-02. Hosting is Render (Pro plan). Do not drop items. Do not create or cancel Linear issues unless the operator says so.
 
 ## Order
 | # | Item | Linear | Note |
 |---|---|---|---|
-| 0 | Docs and steering set up | none | DONE 2026-11-02: steering, spec, build.md, README, CONTEXT, runbooks, skills committed on local main. Push waits on the GitHub repo yes |
-| 1 | T01 Repo scaffold | OPEN | Waits on: GitHub repo and Linear project yes |
-| 2 | T02 Registry | OPEN | |
-| 3 | T03 Linear service | OPEN | Needs a key for Markeye and the sandbox workspace |
-| 4 | T04 Database | OPEN | |
-| 5 | T05 Webhook intake | OPEN | |
-| 6 | T06 Link | OPEN | |
-| 7 | T07 Issue sync out | OPEN | |
-| 8 | T08 Comment sync out and privacy | OPEN | |
-| 9 | T09 Render deploy | OPEN | Needs Render access |
-| 10 | T10 Sandbox test | OPEN | Needs sandbox client workspace |
-| 11 | T11 to T12 Phase 2 | OPEN | |
-| 12 | T13 to T15 Phase 3 MCP router | OPEN | |
-| 13 | T16 to T18 Phase 4 | OPEN | |
-| 14 | T20 to T21 Client GitHub copy | OPEN | Added by operator 2026-11-02. Needs client repo and deploy key per client |
-| 15 | T19 First real client | OPEN | |
+| 0 | Docs and steering set up | none | DONE 2026-12-03: steering, spec, skills, build.md, README, CONTEXT, runbooks pushed to main of `niihhhall/linear-router` (private). Linear project and 21 issues created |
+| 1 | T01 Repo scaffold | MARKEYE-174 | NEXT. No blockers |
+| 2 | T02 Registry | MARKEYE-175 | |
+| 3 | T03 Linear service | MARKEYE-176 | Needs a key for Markeye and the sandbox workspace |
+| 4 | T04 Database | MARKEYE-177 | |
+| 5 | T05 Webhook intake | MARKEYE-178 | |
+| 6 | T06 Link | MARKEYE-179 | |
+| 7 | T07 Issue sync out | MARKEYE-180 | |
+| 8 | T08 Comment sync out and privacy | MARKEYE-181 | |
+| 9 | T09 Render deploy | MARKEYE-182 | Needs Render access |
+| 10 | T10 Sandbox test | MARKEYE-183 | Needs sandbox client workspace |
+| 11 | T11 Sync back | MARKEYE-184 | Phase 2 |
+| 12 | T12 Project details and milestones | MARKEYE-185 | Phase 2 |
+| 13 | T13 MCP server | MARKEYE-186 | Phase 3 |
+| 14 | T14 MCP link tools | MARKEYE-187 | Phase 3 |
+| 15 | T15 Hosted MCP | MARKEYE-188 | Phase 3 |
+| 16 | T16 Catch-up cron | MARKEYE-189 | Phase 4 |
+| 17 | T17 Failure alerts | MARKEYE-191 | Phase 4. Needs alert destination |
+| 18 | T18 Add-client command | MARKEYE-190 | Phase 4 |
+| 19 | T20 Client GitHub copy | MARKEYE-193 | Added by operator 2026-11-02. Needs client repo and deploy key per client |
+| 20 | T21 Commit links | MARKEYE-194 | Added by operator 2026-11-02 |
+| 21 | T19 First real client | MARKEYE-192 | Last |
 
 ## Waiting on the operator
-1. Yes to the GitHub repo (private) and its name.
-2. Yes to the Linear project `Workspace Router` in Markeye, its team key, and the 21 issues T01 to T21.
-3. Create a sandbox client workspace in Linear (free plan is fine) for tests.
-4. One Linear personal API key each for Markeye and the sandbox workspace, put in `.env` on this PC and later on Render. Never in chat.
-5. Admin access in each workspace (needed to create webhooks).
-6. Which review bot is installed on the new repo.
-7. Where alerts go (Slack channel or email).
-8. Client list (slug for each client) before Phase 4.
+1. Create a sandbox client workspace in Linear (free plan is fine) for tests. Needed by T03.
+2. One Linear personal API key each for Markeye and the sandbox workspace, put in `.env` on this PC and later on Render. Never in chat.
+3. Admin access in each workspace (needed to create webhooks).
+4. Which review bot is installed on `niihhhall/linear-router`.
+5. Where alerts go (Slack channel or email).
+6. Client list (slug for each client) before Phase 4.
+7. Optional: connect `niihhhall/linear-router` to Linear (Markeye, Settings, Integrations, GitHub) so PRs link to issues.
 
 ## Housekeeping
 - None yet.
 
 ## What is already done (so nobody asks the operator again)
-Research (2026-11-02): the official Linear MCP connects one workspace at a time. No open-source Linear-to-Linear sync exists. Unito does it but is paid. SyncLinear (Linear to GitHub, MIT) is archived, used as a reference design only. Operator chose to build our own (Option 2), hosted on Render.
+Research (2026-11-02): the official Linear MCP connects one workspace at a time. No open-source Linear-to-Linear sync exists. Unito does it but is paid. SyncLinear (Linear to GitHub, MIT) is archived, used as a reference design only. Operator chose to build our own (Option 2), hosted on Render. 2026-12-03: operator said yes to the private repo `linear-router` and the Linear project with 21 issues in team `MARKEYE`.
