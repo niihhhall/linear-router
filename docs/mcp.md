@@ -10,16 +10,10 @@ One MCP server that works in every registered Linear workspace. Every tool takes
 | Link tools, `sync_status`, `resync` | Yes | No: the database takes no outside connections |
 | Changes copied to the linked workspace | Yes (follow up job) | No: the tool says "not queued" |
 
-## Add it to Kiro (hosted)
-Run this one command in PowerShell. It backs up your global Kiro MCP config, keeps every other server, and adds only `workspace-router`. It reads the token from this project's `.env` and never prints it.
+## Not connected to Kiro (operator decision, 2026-12-03)
+The sync does not need MCP: changes in a linked project travel by Linear webhooks to the router on Render. The operator keeps his Kiro MCP config exactly as it is (`apollo`, `linear`). Do not add `workspace-router` to any Kiro MCP config, and do not edit `~/.kiro/settings/mcp.json`, unless he asks for it.
 
-```
-& "C:\Users\nihal\Desktop\Build\linear\scripts\add-kiro-mcp.ps1"
-```
-
-Then open the Kiro MCP Servers view and check that `workspace-router` is connected. Test it with a read: ask Kiro to "list the projects in workspace especia".
-
-The read only tools are auto approved: `list_workspaces`, `list_teams`, `list_projects`, `list_issues`, `get_issue`, `sync_status`. Every other tool asks first.
+If he asks later, he adds it himself in the Kiro MCP panel: URL `https://router-web-f0f7.onrender.com/mcp`, header `Authorization` with `Bearer <MCP_BEARER_TOKEN from .env>`.
 
 ## Tools
 | Tool | What it does | Writes |
@@ -47,7 +41,7 @@ The read only tools are auto approved: `list_workspaces`, `list_teams`, `list_pr
 ## Token
 - `MCP_BEARER_TOKEN` (48 characters) lives in `.env` on this PC and on `router-web` on Render. Never in git, chat or logs.
 - Shorter than 32 characters or missing: `/mcp` answers 503 (fails closed).
-- To rotate: put a new value in `.env`, set it on `router-web` (Render dashboard, Environment), redeploy, then run the script above again.
+- To rotate: put a new value in `.env`, set it on `router-web` (Render dashboard, Environment), and redeploy.
 
 ## Checked on 2026-12-03
 - Local: 13 tools; `list_projects` read 6 Markeye projects and 1 Especia project; unknown workspace gives `ConfigError`; link tools say they need the hosted MCP.
