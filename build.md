@@ -1,9 +1,9 @@
 # Build status: Linear Workspace Router
 
-Last updated: 2026-11-02.
+Last updated: 2026-12-03.
 
 ## What we build now
-Setup only. Docs, steering files and the spec are written. No code yet. Next code task: T01 repo scaffold.
+T01 repo scaffold is done (PR 1). The repo has the checks, CI and the code map. Next code task: T02 registry (reads `config/workspaces.yaml` and `config/guardrails.yaml`, fails closed).
 
 ## What it does (plain words)
 1. You work in Markeye as usual.
@@ -26,7 +26,7 @@ Setup only. Docs, steering files and the spec are written. No code yet. Next cod
 - Possible later: a small web page that shows link health; other hubs besides Markeye.
 
 ## Tests
-- Done: none.
+- Done: T01 unit tests (31): dash cleaning, error classes and fix lines (kept equal to `docs/troubleshooting.md`), code map, dash check, env check. CI green on main at `d3cbbc3`.
 - Left: unit tests per action (from T01), sandbox test T10 (max 5 issues), two-way test after T11, MCP test after T13.
 
 ## Ideas to add later

@@ -3,7 +3,7 @@
 One task = one Linear issue = one PR where possible. Linear ids go in `.kiro/steering/linear.md` after the issues exist.
 
 ## Phase 1: one-way sync to a test client, on Render
-- [ ] T01 Repo scaffold: package, tsconfig strict, biome, vitest, CI (gitleaks, lint, types, tests, dash check, codemap check, env name check), `scripts/codemap.ts`, `.env.example`, pre-commit · infra
+- [x] T01 Repo scaffold: package, tsconfig strict, biome, vitest, CI (gitleaks, lint, types, tests, dash check, codemap check, env name check), `scripts/codemap.ts`, `.env.example`, pre-commit · infra
 - [ ] T02 Registry: `config/workspaces.yaml` and `config/guardrails.yaml` loaders with zod, fail closed · R1 R2 · skill: registry
 - [ ] T03 Linear service: one client per workspace behind LinearPort, rate limit back off · R2 R9 · skill: registry
 - [ ] T04 Database: migrations for workspaces, links, entity_map, jobs, sync_log, cursors; StorePort · R4 R14

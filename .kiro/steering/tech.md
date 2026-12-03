@@ -36,13 +36,14 @@ inclusion: always
 10. One unit test per action, written first. Tests that call real Linear are marked `live` and never run in CI.
 11. Every failure has a class (AuthError, ConfigError, SignatureError, LinearError, RateLimitError, MappingError, GuardrailError). Each class has one fix line, used in alerts and `docs/troubleshooting.md`.
 
-## Commands (live from T01)
+## Commands
 - Install: `pnpm install`
 - Tests: `pnpm test`
 - Lint: `pnpm lint`
 - Types: `pnpm typecheck`
 - Code map: `pnpm codemap` (write) and `pnpm codemap:check` (exit 1 when stale)
-- Local web: `pnpm dev:web`. Local worker: `pnpm dev:worker`. Local MCP: `pnpm mcp`
+- Repo checks: `pnpm check:dashes`, `pnpm check:env`. Format: `pnpm format`.
+- Later: `pnpm dev:web` (T05), `pnpm dev:worker` (T07), `pnpm mcp` (T13).
 
 ## Workflow plans
 The plan step writes plan.md in the task's .agents/tasks/<id>/ folder listing files to change, files to read, tests to add and the order. Later steps read plan.md, codemap.md and only the listed files; they do not explore the repo again unless the plan is wrong (then update plan.md first).
