@@ -10,6 +10,7 @@
 import type { LinearPorts } from "../adapters/linear-port.js";
 import type { LogPort } from "../adapters/log-port.js";
 import type { EntityMapping, StorePort } from "../adapters/store-port.js";
+import { matchesLastWrite } from "../domain/echo.js";
 import { GuardrailError } from "../domain/errors.js";
 import type { Guardrails } from "../domain/guardrails.js";
 import { hasLabel } from "../domain/link-plan.js";
@@ -123,7 +124,7 @@ export async function syncIssueOut(input: SyncIssueInput, deps: SyncDeps): Promi
     : null;
   const mapped = mapIssue(issue, ctx, { internalLabel: guardrails.internalLabel, parentClientId });
 
-  if (mapping && mapping.lastHash === mapped.hash) {
+  if (mapping && matchesLastWrite(mapping, "client", mapped.hash)) {
     return { outcome: "unchanged", writes: 0, clientIssueId: mapping.clientId };
   }
 

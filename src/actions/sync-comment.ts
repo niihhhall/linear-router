@@ -14,6 +14,7 @@ import {
   copiedCommentBody,
   isInternalComment,
 } from "../domain/comments.js";
+import { matchesLastWrite } from "../domain/echo.js";
 import { GuardrailError } from "../domain/errors.js";
 import { hasLabel } from "../domain/link-plan.js";
 import { checkWriteCaps } from "./caps.js";
@@ -54,7 +55,7 @@ export async function syncCommentOut(
   const issue = await hubPort.getIssue(input.hubIssueId);
   if (!issue || issue.projectId === null) return { outcome: "skipped_not_linked", writes: 0 };
   const link = await store.findLiveLinkByHubProject(issue.projectId);
-  if (!link || link.status !== "active") return { outcome: "skipped_not_linked", writes: 0 };
+  if (link?.status !== "active") return { outcome: "skipped_not_linked", writes: 0 };
   registry.assertWriteAllowed(link.clientSlug); // test mode before any write (R19)
 
   if (hasLabel(issue.labelNames, guardrails.internalLabel))
@@ -103,7 +104,7 @@ export async function syncCommentOut(
 
   const body = copiedCommentBody(comment.authorName, comment.body);
   const hash = commentHash(body);
-  if (mapping && mapping.lastHash === hash)
+  if (mapping && matchesLastWrite(mapping, "client", hash))
     return { outcome: "unchanged", writes: 0, clientCommentId: mapping.clientId };
 
   await checkWriteCaps(store, guardrails, link.clientSlug, 1, now());
