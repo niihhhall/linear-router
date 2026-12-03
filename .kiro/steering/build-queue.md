@@ -13,14 +13,14 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 | 0 | Docs and steering set up | none | DONE 2026-12-03: steering, spec, skills, build.md, README, CONTEXT, runbooks pushed to main of `niihhhall/linear-router` (private). Linear project and 21 issues created |
 | 1 | T01 Repo scaffold | MARKEYE-174 | NEXT. No blockers |
 | 2 | T02 Registry | MARKEYE-175 | |
-| 3 | T03 Linear service | MARKEYE-176 | Needs a key for Markeye and the sandbox workspace |
+| 3 | T03 Linear service | MARKEYE-176 | Keys ready (Markeye, Especia) |
 | 4 | T04 Database | MARKEYE-177 | |
 | 5 | T05 Webhook intake | MARKEYE-178 | |
 | 6 | T06 Link | MARKEYE-179 | |
 | 7 | T07 Issue sync out | MARKEYE-180 | |
 | 8 | T08 Comment sync out and privacy | MARKEYE-181 | |
 | 9 | T09 Render deploy | MARKEYE-182 | Needs Render access |
-| 10 | T10 Sandbox test | MARKEYE-183 | Needs sandbox client workspace |
+| 10 | T10 Sandbox test | MARKEYE-183 | Test workspace: Especia |
 | 11 | T11 Sync back | MARKEYE-184 | Phase 2 |
 | 12 | T12 Project details and milestones | MARKEYE-185 | Phase 2 |
 | 13 | T13 MCP server | MARKEYE-186 | Phase 3 |
@@ -34,15 +34,17 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 | 21 | T19 First real client | MARKEYE-192 | Last |
 
 ## Waiting on the operator
-1. Create a new, empty sandbox workspace in Linear (free plan is fine) for tests only, and put its key in `LINEAR_KEY_SANDBOX`. Needed by T03. (2026-12-03: the first sandbox key opened Especia, a real client, so it was renamed to `LINEAR_KEY_ESPECIA`.)
-2. Done 2026-12-03: `LINEAR_KEY_MARKEYE` checked, works.
-2. One Linear personal API key each for Markeye and the sandbox workspace, put in `.env` on this PC and later on Render. Never in chat.
-3. Admin access in each workspace (needed to create webhooks).
-4. Which review bot is installed on `niihhhall/linear-router`.
-5. Where alerts go (Slack channel or email).
-6. Client list (slug for each client) before Phase 4. Known so far: `especia` (real client workspace, key `LINEAR_KEY_ESPECIA` checked 2026-12-03). Never use it for tests.
-8. Open: Markeye also has a team `Especia` (key `ESP`). Decide which hub project links to the Especia workspace before its first link.
-7. Optional: connect `niihhhall/linear-router` to Linear (Markeye, Settings, Integrations, GitHub) so PRs link to issues.
+1. Admin access in each workspace (needed to create webhooks).
+2. Which review bot is installed on `niihhhall/linear-router`.
+3. Where alerts go (Slack channel or email).
+4. Client list (slug for each client) before Phase 4. Known so far: `especia`.
+5. Open: Markeye also has a team `Especia` (key `ESP`). Decide which hub project links to the Especia workspace before its first link.
+6. Optional: connect `niihhhall/linear-router` to Linear (Markeye, Settings, Integrations, GitHub) so PRs link to issues.
+
+## Keys (names only, values in `.env` on this PC)
+- `LINEAR_KEY_MARKEYE`: checked 2026-12-03, works (workspace Markeye).
+- `LINEAR_KEY_ESPECIA`: checked 2026-12-03, works (workspace Especia).
+- Test workspace: Especia (`especia`, `test: true`). Operator decision 2026-12-03: use Especia for tests, no separate sandbox workspace. Test mode limits still apply (max 5 issues, router-created test data is removed after each test with operator yes).
 
 ## Housekeeping
 - None yet.
