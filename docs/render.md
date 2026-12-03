@@ -1,6 +1,6 @@
 # Runbook: Render
 
-Status: planned, nothing deployed yet (deploy is task T09).
+Status: T09 in progress (2026-12-03). Plans: web and worker 0.5 CPU 512 MB (7 USD per month each), Postgres 0.1 CPU 256 MB with 1 GB (about 6.30 USD per month).
 
 ## Services
 | Name | Type | Start command | Notes |

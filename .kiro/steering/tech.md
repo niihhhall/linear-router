@@ -9,6 +9,7 @@ inclusion: always
 - MCP: `@modelcontextprotocol/sdk`. Local transport: stdio. Hosted transport: Streamable HTTP with a bearer token.
 - Validation: `zod` for config, webhook bodies and tool input.
 - Database: Render Postgres, plain SQL migrations in `db/migrations/`, client `postgres` (porsager).
+- Web: `hono` with `@hono/node-server`. Scripts run with `tsx`.
 - Tests: `vitest`. Lint and format: `biome`. Types: `tsc --noEmit`.
 - Hosting: Render (Pro plan, operator has credits). Render is the default host for this and future builds.
 
@@ -21,7 +22,7 @@ inclusion: always
 | `router-db` | Postgres | Workspaces, links, jobs, sync log, cursors |
 
 ## Layers (one direction only)
-`domain` (pure models, field mapping, echo and conflict rules, no I/O) -> `adapters` (interfaces: LinearPort, StorePort, AlertPort) -> `services` (Linear SDK, Postgres, alerts) -> `actions` (one module per sync step) -> `workers` / `web` / `mcp`.
+`domain` (pure models, field mapping, echo and conflict rules, no I/O) -> `adapters` (interfaces: LinearPort, StorePort, LogPort; AlertPort comes with T17) -> `services` (Linear SDK, Postgres, alerts) -> `actions` (one module per sync step) -> `workers` / `web` / `mcp`.
 
 ## Rules
 1. Actions import adapters only, never `@linear/sdk` directly.
@@ -43,7 +44,11 @@ inclusion: always
 - Types: `pnpm typecheck`
 - Code map: `pnpm codemap` (write) and `pnpm codemap:check` (exit 1 when stale)
 - Repo checks: `pnpm check:dashes`, `pnpm check:env`. Format: `pnpm format`.
-- Later: `pnpm dev:web` (T05), `pnpm dev:worker` (T07), `pnpm mcp` (T13).
+- Live checks (read-only, dev PC, `.env`): `pnpm test:live`.
+- Database: `pnpm db:migrate` (needs `DATABASE_URL`).
+- Web: `pnpm dev:web` (this PC) and `pnpm start:web` (Render). Worker: `pnpm dev:worker` and `pnpm start:worker`.
+- Links: `pnpm router:link preview --dry-run ...`, `propose`, `preview <link id>`, `confirm <link id> --plan <hash>`.
+- Later: `pnpm mcp` (T13), `pnpm start:reconcile` (T16).
 
 ## Workflow plans
 The plan step writes plan.md in the task's .agents/tasks/<id>/ folder listing files to change, files to read, tests to add and the order. Later steps read plan.md, codemap.md and only the listed files; they do not explore the repo again unless the plan is wrong (then update plan.md first).

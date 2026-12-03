@@ -7,6 +7,26 @@ Set by the operator on 2026-11-02. Linear (project `Workspace Router`, `P-MARKEY
 
 Reminder for every session: the operator chose Option 2 (build our own sync) on 2026-11-02. Hosting is Render (Pro plan). Do not drop items. Do not create or cancel Linear issues unless the operator says so.
 
+## Status on 2026-12-03 (read this first)
+- Phase 1 code is complete: T01 to T08 and MARKEYE-197 (router identity) are done, CI green on `main`, 324 unit tests locally plus 25 Postgres tests in CI plus 5 read-only live checks.
+- Phase 1 is not closed yet: T09 Render deploy is IN PROGRESS (operator yes 2026-12-03, about 20 USD per month: `router-web` 7, `router-worker` 7, `router-db` about 6.30), then T10 the first real test in Especia (max 5 issues, operator yes before it runs).
+- Then Phase 2: T11 sync back, T12 project details and milestones, T22 documents, T23 cycles. The open test mode decision for T11 is under Housekeeping.
+- No real write to Linear has happened yet. Every write so far ran against a fake Linear in tests.
+
+## How to resume after a lost chat
+1. Read this file, then `build.md`, then `.kiro/steering/codemap.md` (generated list of every module and test).
+2. Check Linear project `Workspace Router` (`P-MARKEYE-11`): the issue marked In Progress is the current item.
+3. Run `pnpm install`, `pnpm test`, `pnpm test:live` (read-only, needs `.env`) to see the state.
+4. Tell the operator in 5 lines where things stand and which item is next, then wait for his yes.
+
+## Working rules learned in this build
+- No PRs for this repo (operator 2026-12-03, see `linear.md`): small commits straight to `main` after lint, types, tests, dash, code map and env checks pass; then wait for CI on `main`.
+- Run file edits and commits one after the other, never in the same parallel batch: twice an edit and a commit raced.
+- PowerShell edit helpers keep going after a failed anchor; check what landed before going on. Backticks in PowerShell strings break TypeScript template strings: edit those files with the file tools.
+- The Linear SDK `LinearClient` drops the key when given a custom `fetch`; the service uses `LinearGraphQLClient` and sets the header itself.
+- Linear writes are never repeated after a network or server error (they may have run); only after a rate limit or a rejected token.
+- The operator wants plain words, short sentences, answer first, Weak points at the end, and no en or em dashes anywhere.
+
 ## Order
 | # | Item | Linear | Note |
 |---|---|---|---|
@@ -20,8 +40,8 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 | 6a | Router identity for the echo guard | MARKEYE-197 | DISCOVERED 2026-12-03 in T03 live check: both keys act as the operator, so the actor echo guard would skip his own changes. DECIDED 2026-12-03: option 1, one Linear OAuth app `Workspace Router` per workspace, client credentials token (app actor, 30 days, no refresh). Apps created in Markeye and Especia, both checked 2026-12-03 (viewer `Workspace Router`, app user). DONE 2026-12-03: PR 4 merged by operator as `9aa2118`, CI green on main. Tested: 118 unit tests (14 new for the token flow); `pnpm test:live`: markeye and especia act as `Workspace Router` (app) |
 | 7 | T07 Issue sync out | MARKEYE-180 | DONE 2026-12-03: commits `c4bf1a4`, `c124db6`, `d62b134`, `97990cf`, `149fb9b`, `26a4c66` on main, CI green (Postgres counters included). Tested: 58 new unit tests (field mapping, Linear issue reads and writes, copy step with caps, test mode, close and reopen the mirror, worker dispatch, echo guard, retries 1, 5, 15 min); live read-only team context for ESP in markeye and especia. Open edges: no real write yet (T10); a crash between creating an issue and saving its mapping can make a duplicate on retry; sub-issues get their parent only when the parent was copied first |
 | 8 | T08 Comment sync out and privacy | MARKEYE-181 | DONE 2026-12-03: commits `677371d`, `f3a5300`, `32d0df3`, `3a5e060` on main, CI green. Tested: 23 new unit tests (internal prefix, From line, copy, update, hide on delete or internal, never delete, skip on internal or unmirrored issues, caps, test mode, worker routing); live read-only comment lookup. Known limit: thread replies are copied as normal comments |
-| 9 | T09 Render deploy | MARKEYE-182 | NEXT. Needs operator yes before any Render create (cost). Render key ready. Webhooks: turn on the Webhooks toggle of each Workspace Router app with URL `https://<router-web>/webhooks/linear/<slug>`, copy its signing secret to `LINEAR_WEBHOOK_SECRET_<SLUG>`. `start:web` runs with tsx: decide build step or move tsx to dependencies |
-| 10 | T10 Sandbox test | MARKEYE-183 | Test workspace: Especia |
+| 9 | T09 Render deploy | MARKEYE-182 | IN PROGRESS 2026-12-03: operator yes to 3 services (`router-web`, `router-worker`, `router-db`, about 20 USD per month). Only services named `router-*` are created or changed. Test mode stays on |
+| 10 | T10 Sandbox test | MARKEYE-183 | Test workspace: Especia. Needs T09 and an exact test plan with operator yes (max 5 issues) |
 | 11 | T11 Sync back | MARKEYE-184 | Phase 2 |
 | 12 | T12 Project details and milestones | MARKEYE-185 | Phase 2 |
 | 12a | T22 Documents sync | MARKEYE-195 | Phase 2. Added by operator 2026-12-03 |
@@ -37,12 +57,10 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 | 21 | T19 First real client | MARKEYE-192 | Last |
 
 ## Waiting on the operator
-1. Admin access in each workspace (needed to create webhooks).
-2. Which review bot is installed on `niihhhall/linear-router`.
-3. Where alerts go (Slack channel or email).
-4. Client list (slug for each client) before Phase 4. Known so far: `especia`.
-5. Open: Markeye also has a team `Especia` (key `ESP`). Decide which hub project links to the Especia workspace before its first link.
-6. Optional: connect `niihhhall/linear-router` to Linear (Markeye, Settings, Integrations, GitHub) so PRs link to issues.
+1. Where alerts go (Slack channel or email), before T17.
+2. Client list (slug for each client) before Phase 4. Known so far: `especia`.
+3. Which hub project links to the Especia workspace for real (candidate: `Especia Build Updates` in Markeye with `Especia - Build Updates` in Especia; both empty on 2026-12-03).
+4. Yes to the exact T10 test plan when it is ready.
 
 ## Keys (names only, values in `.env` on this PC)
 - `LINEAR_CLIENT_ID_MARKEYE`, `LINEAR_CLIENT_SECRET_MARKEYE`: OAuth app `Workspace Router` in Markeye, checked 2026-12-03 (acts as the app).
@@ -55,4 +73,4 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 - Open decision before T11 (sync back): test mode blocks every write to the hub, because markeye has `test: false`. Phase 2 tests need a rule, for example: hub writes allowed only inside the hub project `Router Test`. Ask the operator when T11 starts.
 
 ## What is already done (so nobody asks the operator again)
-Research (2026-11-02): the official Linear MCP connects one workspace at a time. No open-source Linear-to-Linear sync exists. Unito does it but is paid. SyncLinear (Linear to GitHub, MIT) is archived, used as a reference design only. Operator chose to build our own (Option 2), hosted on Render. 2026-12-03: operator said yes to the private repo `linear-router` and the Linear project with 21 issues in team `MARKEYE`.
+Research (2026-11-02): the official Linear MCP connects one workspace at a time. No open-source Linear-to-Linear sync exists. Unito does it but is paid. SyncLinear (Linear to GitHub, MIT) is archived, used as a reference design only. Operator chose to build our own (Option 2), hosted on Render. 2026-12-03: operator said yes to the private repo `linear-router` and the Linear project in team `MARKEYE` (21 issues, later T22, T23 and the discovered MARKEYE-197). Decisions on 2026-12-03: Especia is the test workspace; the router acts as the OAuth app `Workspace Router` (client credentials) in every workspace; linking an existing client project matches issues by title with a plan the operator confirms (choice A, R28); documents and cycles sync added (T22, T23); no PRs, commits straight to `main`; personal Linear keys kept for the agent only.
