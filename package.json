@@ -2,7 +2,7 @@
   "name": "linear-router",
   "version": "0.1.0",
   "private": true,
-  "description": "Keeps Linear workspaces in sync and gives Kiro one MCP tool for any workspace.",
+  "description": "Keeps a hub Linear workspace and one Linear workspace per client in sync by webhooks, with privacy rules and no deletes. Hosted on Render.",
   "type": "module",
   "packageManager": "pnpm@10.33.0",
   "engines": {
@@ -44,5 +44,16 @@
     "onlyBuiltDependencies": [
       "esbuild"
     ]
-  }
+  },
+  "keywords": [
+    "linear",
+    "linear-api",
+    "workspace-sync",
+    "webhooks",
+    "mcp",
+    "typescript",
+    "render",
+    "postgres",
+    "client-portal"
+  ]
 }
