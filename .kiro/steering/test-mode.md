@@ -15,5 +15,5 @@ Especia (`especia`) is the test workspace (`test: true`), by operator decision o
 
 ## Current state (2026-12-03)
 - Live: nothing. No code, no Render services, no webhooks.
-- Keys: `LINEAR_KEY_MARKEYE` and `LINEAR_KEY_ESPECIA` in `.env`, both checked.
+- Identity: the router acts as the OAuth app `Workspace Router` in markeye and especia (checked 2026-12-03 with `pnpm test:live`).
 - Before go-live: Phase 1 sandbox test passes (T10), operator approves the first real client link.

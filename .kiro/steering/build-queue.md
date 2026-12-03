@@ -17,7 +17,7 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 | 4 | T04 Database | MARKEYE-177 | |
 | 5 | T05 Webhook intake | MARKEYE-178 | |
 | 6 | T06 Link | MARKEYE-179 | |
-| 6a | Router identity for the echo guard | MARKEYE-197 | DISCOVERED 2026-12-03 in T03 live check: both keys act as the operator, so the actor echo guard would skip his own changes. DECIDED 2026-12-03: option 1, one Linear OAuth app `Workspace Router` per workspace, client credentials token (app actor, 30 days, no refresh). Apps created in Markeye and Especia, both checked 2026-12-03 (viewer `Workspace Router`, app user). IN PROGRESS 2026-12-03: branch `markeye-197-router-oauth-app`, plan in the Linear issue. Blocks T07 |
+| 6a | Router identity for the echo guard | MARKEYE-197 | DISCOVERED 2026-12-03 in T03 live check: both keys act as the operator, so the actor echo guard would skip his own changes. DECIDED 2026-12-03: option 1, one Linear OAuth app `Workspace Router` per workspace, client credentials token (app actor, 30 days, no refresh). Apps created in Markeye and Especia, both checked 2026-12-03 (viewer `Workspace Router`, app user). IN REVIEW 2026-12-03: PR 4 open, CI green, live check: both workspaces act as `Workspace Router`. Waits on operator merge. Blocks T07 |
 | 7 | T07 Issue sync out | MARKEYE-180 | Blocked by MARKEYE-197 |
 | 8 | T08 Comment sync out and privacy | MARKEYE-181 | |
 | 9 | T09 Render deploy | MARKEYE-182 | Needs Render access |
@@ -45,8 +45,9 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 6. Optional: connect `niihhhall/linear-router` to Linear (Markeye, Settings, Integrations, GitHub) so PRs link to issues.
 
 ## Keys (names only, values in `.env` on this PC)
-- `LINEAR_KEY_MARKEYE`: checked 2026-12-03, works (workspace Markeye).
-- `LINEAR_KEY_ESPECIA`: checked 2026-12-03, works (workspace Especia).
+- `LINEAR_CLIENT_ID_MARKEYE`, `LINEAR_CLIENT_SECRET_MARKEYE`: OAuth app `Workspace Router` in Markeye, checked 2026-12-03 (acts as the app).
+- `LINEAR_CLIENT_ID_ESPECIA`, `LINEAR_CLIENT_SECRET_ESPECIA`: OAuth app `Workspace Router` in Especia, checked 2026-12-03 (acts as the app).
+- `LINEAR_KEY_MARKEYE`, `LINEAR_KEY_ESPECIA` (personal keys): no longer used by the router after PR 4. Operator may delete them in Linear and in `.env`.
 - `RENDER_API_KEY`: checked 2026-12-03, works (Render workspace Markeye, team). For the agent only: never copied to a Render service env. The account already runs 6 other live services (outreach, alexreview, omnichy, whatsapp agent, codeverity); the router only creates and changes services named `router-*`, and asks the operator before any create, change or delete.
 - Test workspace: Especia (`especia`, `test: true`). Operator decision 2026-12-03: use Especia for tests, no separate sandbox workspace. Test mode limits still apply (max 5 issues, router-created test data is removed after each test with operator yes).
 

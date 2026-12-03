@@ -3,7 +3,7 @@
 EARS form. Tasks and code comments cite these ids.
 
 ## Registry
-- R1 Registry: THE SYSTEM SHALL read every workspace (slug, role hub or client, env name of its API key, env name of its webhook secret, test flag) from `config/workspaces.yaml`.
+- R1 Registry: THE SYSTEM SHALL read every workspace (slug, role hub or client, env names of its OAuth app client id and client secret, env name of its webhook secret, test flag) from `config/workspaces.yaml`.
 - R2 Fail closed: WHEN a workspace is unknown or its key or secret is missing, THE SYSTEM SHALL stop with ConfigError and SHALL NOT use another workspace's key.
 
 ## Intake

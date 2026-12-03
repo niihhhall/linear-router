@@ -26,7 +26,7 @@ inclusion: always
 ## Rules
 1. Actions import adapters only, never `@linear/sdk` directly.
 2. Idempotency key = `webhookDeliveryId` for intake, `linkId:entity:sourceUpdatedAt` for writes. A repeat is skipped.
-3. Secrets come from env only. One Linear API key and one webhook secret per workspace, named in `config/workspaces.yaml` by env name, never by value.
+3. Secrets come from env only. One OAuth app client id, one client secret and one webhook secret per workspace (the router acts as the app `Workspace Router`, never as a person), named in `config/workspaces.yaml` by env name, never by value.
 4. Every webhook is verified (HMAC SHA-256 `Linear-Signature` over the raw body, timestamp within 60 seconds) before it is stored.
 5. The webhook route only verifies, stores a job and returns 200. All Linear writes happen in the worker.
 6. Echo guard: skip a webhook whose actor is the router's own API user, or whose content hash matches the last write for that link.

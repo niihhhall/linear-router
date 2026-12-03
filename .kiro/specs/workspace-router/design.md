@@ -29,7 +29,7 @@ Every action: `run(job: Job, ctx: Ctx) -> StepResult { ok, writes, skipped?, err
 | alert | `src/actions/alert.ts` | R21 |
 
 ## Router identity (MARKEYE-197, decided 2026-12-03)
-The router acts as a Linear OAuth app named `Workspace Router` in each workspace, not as the operator. It gets an app actor token with `grant_type=client_credentials` (`POST https://api.linear.app/oauth/token`, scope `read,write`, valid 30 days, no refresh token) and asks for a new one before expiry or after a 401. Writes show as the app, so the echo guard (R13) can tell router writes from the operator's. Env per workspace: `LINEAR_CLIENT_ID_<SLUG>`, `LINEAR_CLIENT_SECRET_<SLUG>`. One scope set everywhere: another scope set revokes the app's other tokens in that workspace. The personal API keys stay for the live checks until the switch is done.
+The router acts as a Linear OAuth app named `Workspace Router` in each workspace, not as the operator. It gets an app actor token with `grant_type=client_credentials` (`POST https://api.linear.app/oauth/token`, scope `read,write`, valid 30 days, no refresh token) and asks for a new one before expiry or after a 401. Writes show as the app, so the echo guard (R13) can tell router writes from the operator's. Env per workspace: `LINEAR_CLIENT_ID_<SLUG>`, `LINEAR_CLIENT_SECRET_<SLUG>`. One scope set everywhere: another scope set revokes the app's other tokens in that workspace. The router never uses personal API keys (the registry rejects `api_key_env`).
 
 ## Adapters
 | Interface | Default service | Fallback |
@@ -64,9 +64,9 @@ OPEN (T22): check if Linear webhooks send document events. If not, the catch-up 
 - `cursors`: `link_id`, `side`, `last_seen_updated_at`.
 
 ## Config
-- `config/workspaces.yaml`: list of `{ slug, role, api_key_env, webhook_secret_env, test }`. Real file is committed with env names only.
+- `config/workspaces.yaml`: list of `{ slug, role, client_id_env, client_secret_env, webhook_secret_env, test }`. Real file is committed with env names only.
 - `config/guardrails.yaml`: caps and test limits (loader rejects values looser than `guardrails.md`).
-- Env names (in `.env.example` from T01): `DATABASE_URL`, `ROUTER_TEST_MODE`, `MCP_BEARER_TOKEN`, `ALERT_WEBHOOK_URL`, plus per workspace `LINEAR_KEY_<SLUG>` and `LINEAR_WEBHOOK_SECRET_<SLUG>`.
+- Env names (in `.env.example` from T01): `DATABASE_URL`, `ROUTER_TEST_MODE`, `MCP_BEARER_TOKEN`, `ALERT_WEBHOOK_URL`, plus per workspace `LINEAR_CLIENT_ID_<SLUG>`, `LINEAR_CLIENT_SECRET_<SLUG>` and `LINEAR_WEBHOOK_SECRET_<SLUG>`.
 
 ## Routes
 - `POST /webhooks/linear/:workspace`: intake (R3 R4).
@@ -83,7 +83,7 @@ OPEN (T22): check if Linear webhooks send document events. If not, the catch-up 
 | Class | Meaning | Fix line |
 |---|---|---|
 | ConfigError | Workspace, key or secret missing | Add the env var on Render and the entry in `config/workspaces.yaml` |
-| AuthError | Linear rejected the key | Make a new API key in that workspace and update the env var |
+| AuthError | Linear rejected the app credentials or token | Check the Workspace Router app id and secret in that workspace and update the env vars |
 | SignatureError | Webhook check failed | Check the webhook secret env var matches the one in Linear |
 | RateLimitError | Linear rate limit hit | Wait; the worker retries with back off |
 | MappingError | No matching state, team or field | Add the missing state or label in the client team, then `resync` |
