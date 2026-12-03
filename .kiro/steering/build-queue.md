@@ -12,8 +12,8 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 |---|---|---|---|
 | 0 | Docs and steering set up | none | DONE 2026-12-03: steering, spec, skills, build.md, README, CONTEXT, runbooks pushed to main of `niihhhall/linear-router` (private). Linear project and 21 issues created |
 | 1 | T01 Repo scaffold | MARKEYE-174 | DONE 2026-12-03: PR 1 merged by operator as `d3cbbc3`, CI green on main. Tested: lint, types, 31 unit tests, dash, code map and env checks. Open edge: no local gitleaks pre-commit hook (gitleaks not installed on the PC); CI runs it |
-| 2 | T02 Registry | MARKEYE-175 | IN PROGRESS 2026-12-03: branch `markeye-175-registry`, plan in the Linear issue |
-| 3 | T03 Linear service | MARKEYE-176 | Keys ready (Markeye, Especia) |
+| 2 | T02 Registry | MARKEYE-175 | DONE 2026-12-03: PR 2 merged by operator as `d029931`, CI green on main. Tested: 45 new unit tests (76 total); real `.env` check: both keys found, test mode blocks markeye and allows especia |
+| 3 | T03 Linear service | MARKEYE-176 | NEXT. Keys ready (Markeye, Especia) |
 | 4 | T04 Database | MARKEYE-177 | |
 | 5 | T05 Webhook intake | MARKEYE-178 | |
 | 6 | T06 Link | MARKEYE-179 | |
@@ -50,7 +50,7 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 - Test workspace: Especia (`especia`, `test: true`). Operator decision 2026-12-03: use Especia for tests, no separate sandbox workspace. Test mode limits still apply (max 5 issues, router-created test data is removed after each test with operator yes).
 
 ## Housekeeping
-- None yet.
+- Open decision before T11 (sync back): test mode blocks every write to the hub, because markeye has `test: false`. Phase 2 tests need a rule, for example: hub writes allowed only inside the hub project `Router Test`. Ask the operator when T11 starts.
 
 ## What is already done (so nobody asks the operator again)
 Research (2026-11-02): the official Linear MCP connects one workspace at a time. No open-source Linear-to-Linear sync exists. Unito does it but is paid. SyncLinear (Linear to GitHub, MIT) is archived, used as a reference design only. Operator chose to build our own (Option 2), hosted on Render. 2026-12-03: operator said yes to the private repo `linear-router` and the Linear project with 21 issues in team `MARKEYE`.

@@ -3,7 +3,7 @@
 Last updated: 2026-12-03.
 
 ## What we build now
-T01 repo scaffold is done (PR 1). The repo has the checks, CI and the code map. Next code task: T02 registry (reads `config/workspaces.yaml` and `config/guardrails.yaml`, fails closed).
+T01 repo scaffold (PR 1) and T02 registry (PR 2) are done. The router can read the workspace list and the safety limits, and it fails closed on a missing workspace or key. Next code task: T03 Linear service (one Linear connection per workspace, rate limit back off).
 
 ## What it does (plain words)
 1. You work in Markeye as usual.
@@ -27,6 +27,7 @@ T01 repo scaffold is done (PR 1). The repo has the checks, CI and the code map. 
 
 ## Tests
 - Done: T01 unit tests (31): dash cleaning, error classes and fix lines (kept equal to `docs/troubleshooting.md`), code map, dash check, env check. CI green on main at `d3cbbc3`.
+- Done: T02 unit tests (45 more, 76 total): registry rules (one hub, unique slugs, no shared env names), fail closed on unknown workspace or empty key or secret, no key value in errors, test mode values and write block, guardrail limits (tighten only), config loader. CI green on main at `d029931`. Real `.env` check passed (presence only).
 - Left: unit tests per action (from T01), sandbox test T10 (max 5 issues), two-way test after T11, MCP test after T13.
 
 ## Ideas to add later
