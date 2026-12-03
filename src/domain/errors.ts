@@ -6,7 +6,8 @@
 
 export const FIX_LINES = {
   ConfigError: "Add the env var on Render and the entry in `config/workspaces.yaml`",
-  AuthError: "Make a new API key in that workspace and update the env var",
+  AuthError:
+    "Check the Workspace Router app id and secret in that workspace, client credentials on, then update the env vars",
   SignatureError: "Check the webhook secret env var matches the one in Linear",
   RateLimitError: "Wait; the worker retries with back off",
   MappingError: "Add the missing state or label in the client team, then `resync`",

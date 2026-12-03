@@ -7,7 +7,7 @@ Each alert holds: workspace slug, link id, job id, error class, one fix line and
 | Class | What it means | Fix |
 |---|---|---|
 | ConfigError | Workspace, key or secret missing | Add the env var on Render and the entry in `config/workspaces.yaml` |
-| AuthError | Linear rejected the key | Make a new API key in that workspace and update the env var |
+| AuthError | Linear rejected the app credentials or token | Check the Workspace Router app id and secret in that workspace, client credentials on, then update the env vars |
 | SignatureError | Webhook check failed | Check the webhook secret env var matches the one in Linear |
 | RateLimitError | Linear rate limit hit | Wait; the worker retries with back off |
 | MappingError | No matching state, team or field | Add the missing state or label in the client team, then `resync` |
