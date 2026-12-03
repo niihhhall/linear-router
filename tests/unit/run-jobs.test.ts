@@ -6,6 +6,8 @@ import { MappingError, RateLimitError } from "../../src/domain/errors.js";
 import type { Guardrails } from "../../src/domain/guardrails.js";
 import type { ClientContext, HubIssue } from "../../src/domain/mapping.js";
 import { createMemoryStore } from "../../src/services/memory-store.js";
+import { JOB_HANDLERS } from "../../src/workers/handlers/index.js";
+import { createJobHandlers, type WebhookHandlerSpec } from "../../src/workers/job-handlers.js";
 import {
   processNextJob,
   RETRY_DELAYS_MS,
@@ -200,6 +202,62 @@ describe("worker (T07)", () => {
     expect(await processNextJob(deps)).toMatchObject({
       status: "skipped",
       outcome: "client_side_later",
+    });
+  });
+
+  describe("handler registry (Wave 1)", () => {
+    const calls: { type: string; side: string; dataId: string }[] = [];
+    const clientIssue: WebhookHandlerSpec = {
+      kind: "webhook",
+      type: "Issue",
+      side: "client",
+      handle: async ({ payload, side, job }) => {
+        calls.push({ type: job.type, side, dataId: payload.data.id });
+        return { status: "done", outcome: "client_test" };
+      },
+    };
+    beforeEach(() => {
+      calls.length = 0;
+      deps.handlers = createJobHandlers([...JOB_HANDLERS, clientIssue]);
+    });
+
+    it("runs a registered client handler with the parsed payload", async () => {
+      await webhook("r1", "acme", "Issue", "update", {
+        actor: { id: "user-client" },
+        data: { id: "client-i1", projectId: "client-p1" },
+      });
+      expect(await processNextJob(deps)).toMatchObject({ status: "done", outcome: "client_test" });
+      expect(calls).toEqual([{ type: "Issue", side: "client", dataId: "client-i1" }]);
+    });
+
+    it("skips a client webhook made by the router's app user there (echo guard)", async () => {
+      await webhook("r2", "acme", "Issue", "update", {
+        actor: { id: "app-acme" },
+        data: { id: "client-i1" },
+      });
+      expect(await processNextJob(deps)).toMatchObject({ status: "skipped", outcome: "echo" });
+      expect(calls).toEqual([]);
+    });
+
+    it("keeps unregistered types skipped as before", async () => {
+      await webhook("r3", "acme", "Document", "update", { data: { id: "d1" } });
+      expect(await processNextJob(deps)).toMatchObject({ outcome: "client_side_later" });
+      await webhook("r4", "markeye", "Cycle", "update", { data: { id: "c1" } });
+      expect(await processNextJob(deps)).toMatchObject({ outcome: "not_handled" });
+    });
+
+    it("looks up router jobs by type only, whatever the source", async () => {
+      await store.enqueueJob(
+        {
+          deliveryId: "r5",
+          sourceSlug: "acme",
+          type: COPY_ISSUE_JOB,
+          action: "create",
+          payload: { linkId: link.id, hubIssueId: "hub-i1" },
+        },
+        clock,
+      );
+      expect(await processNextJob(deps)).toMatchObject({ status: "done", outcome: "created" });
     });
   });
 

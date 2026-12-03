@@ -4,27 +4,27 @@
  *
  * Jobs: `RouterCopyIssue` (from a confirmed link), hub `Issue` webhooks (create, update, remove, and
  * a move between projects), hub `Project` webhooks (the `client:<slug>` label trigger). Client side
- * webhooks are skipped until T11. Hub `Comment` webhooks copy or hide comments (T08). A hub webhook made by the router's own app
- * user is skipped (echo guard, R13).
+ * webhooks without a registered handler are skipped. Hub `Comment` webhooks copy or hide comments (T08).
+ * Dispatch goes through `handlers/index.ts`. A webhook made by the router's own app user is skipped
+ * (echo guard, R13).
  *
  * Errors: a rate limit or a Linear error is tried again after 1, 5 and 15 minutes, then the job
  * fails. Config, auth, mapping and guardrail errors fail at once. Every result goes to the sync log.
  */
 
-import { z } from "zod";
-import { COPY_ISSUE_JOB, type LinkDeps, onHubProjectChanged } from "../actions/link.js";
-import { type CommentOutcome, syncCommentOut } from "../actions/sync-comment.js";
-import { type SyncDeps, type SyncOutcome, syncIssueOut } from "../actions/sync-issue.js";
-import type { Job } from "../adapters/store-port.js";
+import type { Job, Side } from "../adapters/store-port.js";
+import { isRouterActor } from "../domain/echo.js";
+import { type ErrorCode, LinearError, RateLimitError, RouterError } from "../domain/errors.js";
+import { JOB_HANDLERS } from "./handlers/index.js";
 import {
-  type ErrorCode,
-  GuardrailError,
-  LinearError,
-  RateLimitError,
-  RouterError,
-} from "../domain/errors.js";
+  createJobHandlers,
+  type Handled,
+  readJobPayload,
+  WebhookJobPayload,
+  type WorkerDeps,
+} from "./job-handlers.js";
 
-export type WorkerDeps = SyncDeps & LinkDeps;
+export type { WorkerDeps } from "./job-handlers.js";
 
 /** Waits before try 2, 3 and 4. After the last one the job fails. */
 export const RETRY_DELAYS_MS: readonly number[] = [60_000, 300_000, 900_000];
@@ -33,102 +33,28 @@ export type JobResult =
   | { jobId: string; type: string; status: "done" | "skipped"; outcome: string }
   | { jobId: string; type: string; status: "retry" | "failed"; errorClass: ErrorCode };
 
-interface Handled {
-  status: "done" | "skipped";
-  outcome: string;
-}
+const BUILT_IN = createJobHandlers(JOB_HANDLERS);
 
-const CopyPayload = z.object({ linkId: z.string().min(1), hubIssueId: z.string().min(1) });
-
-const WebhookPayload = z.object({
-  actor: z.object({ id: z.string() }).passthrough().nullish(),
-  data: z
-    .object({
-      id: z.string().min(1),
-      projectId: z.string().nullish(),
-      issueId: z.string().nullish(),
-    })
-    .passthrough(),
-  updatedFrom: z.object({ projectId: z.string().nullish() }).passthrough().nullish(),
-});
-
-const COMMENT_SKIPS: readonly CommentOutcome[] = [
-  "unchanged",
-  "skipped_internal",
-  "skipped_no_mirror",
-  "skipped_not_linked",
-];
-
-const SKIPPED_OUTCOMES: readonly SyncOutcome[] = [
-  "skipped_internal",
-  "skipped_no_mirror",
-  "skipped_not_linked",
-  "unchanged",
-];
-
-function read<T>(schema: z.ZodType<T>, payload: unknown, type: string): T {
-  const parsed = schema.safeParse(payload);
-  if (!parsed.success)
-    throw new GuardrailError(`a ${type} job has a payload the worker cannot read`);
-  return parsed.data;
-}
-
-function fromSync(outcome: SyncOutcome): Handled {
-  return { status: SKIPPED_OUTCOMES.includes(outcome) ? "skipped" : "done", outcome };
-}
-
+/**
+ * Dispatch through the handler registry: router jobs by type; webhooks by type and source side.
+ * An unregistered client webhook is skipped as `client_side_later`, an unregistered hub one as
+ * `not_handled`. A webhook made by the router's own app user in its workspace is skipped (R13).
+ */
 async function handle(job: Job, deps: WorkerDeps): Promise<Handled> {
-  const hubSlug = deps.registry.hub().slug;
-
-  if (job.type === COPY_ISSUE_JOB) {
-    const p = read(CopyPayload, job.payload, job.type);
-    return fromSync(
-      (await syncIssueOut({ linkId: p.linkId, hubIssueId: p.hubIssueId, jobId: job.id }, deps))
-        .outcome,
-    );
+  const handlers = deps.handlers ?? BUILT_IN;
+  const routerJob = handlers.routerJob(job.type);
+  if (routerJob) return routerJob.handle({ job, deps });
+  const side: Side = job.sourceSlug === deps.registry.hub().slug ? "hub" : "client";
+  const spec = handlers.webhook(job.type, side);
+  if (!spec) {
+    return { status: "skipped", outcome: side === "client" ? "client_side_later" : "not_handled" };
   }
-
-  if (job.sourceSlug !== hubSlug) return { status: "skipped", outcome: "client_side_later" };
-
-  if (job.type !== "Issue" && job.type !== "Project" && job.type !== "Comment") {
-    return { status: "skipped", outcome: "not_handled" };
+  const payload = readJobPayload(WebhookJobPayload, job.payload, job.type);
+  const source = await deps.store.getWorkspace(job.sourceSlug);
+  if (isRouterActor(payload.actor?.id, source?.routerUserId)) {
+    return { status: "skipped", outcome: "echo" };
   }
-
-  const p = read(WebhookPayload, job.payload, job.type);
-  const hub = await deps.store.getWorkspace(hubSlug);
-  if (hub && p.actor?.id === hub.routerUserId) return { status: "skipped", outcome: "echo" };
-
-  if (job.type === "Comment") {
-    if (!p.data.issueId) return { status: "skipped", outcome: "not_on_issue" };
-    const r = await syncCommentOut(
-      { hubCommentId: p.data.id, hubIssueId: p.data.issueId, jobId: job.id },
-      deps,
-    );
-    return { status: COMMENT_SKIPS.includes(r.outcome) ? "skipped" : "done", outcome: r.outcome };
-  }
-
-  if (job.type === "Project") {
-    const r = await onHubProjectChanged({ projectId: p.data.id }, deps);
-    return { status: r.outcome === "proposed" ? "done" : "skipped", outcome: r.outcome };
-  }
-
-  // An issue can leave one linked project and join another in one change: sync both links.
-  const projectIds = [p.data.projectId, p.updatedFrom?.projectId].filter(
-    (id, i, all): id is string => typeof id === "string" && id !== "" && all.indexOf(id) === i,
-  );
-  const outcomes: SyncOutcome[] = [];
-  for (const projectId of projectIds) {
-    const link = await deps.store.findLiveLinkByHubProject(projectId);
-    if (!link) continue;
-    outcomes.push(
-      (await syncIssueOut({ linkId: link.id, hubIssueId: p.data.id, jobId: job.id }, deps)).outcome,
-    );
-  }
-  if (outcomes.length === 0) return { status: "skipped", outcome: "not_linked" };
-  const done = outcomes.find((o) => !SKIPPED_OUTCOMES.includes(o));
-  return done
-    ? { status: "done", outcome: done }
-    : { status: "skipped", outcome: outcomes[0] ?? "unchanged" };
+  return spec.handle({ job, payload, side, deps });
 }
 
 const stepOf = (type: string) =>

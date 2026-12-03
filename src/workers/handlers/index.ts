@@ -1,0 +1,36 @@
+/**
+ * Every job handler the worker knows. A new job type is one module plus one import and one list
+ * line in its lane section, so parallel lanes edit different lines.
+ */
+
+import type { JobHandlerSpec } from "../job-handlers.js";
+import {
+  copyIssueHandler,
+  hubCommentHandler,
+  hubIssueHandler,
+  hubProjectHandler,
+} from "./hub-out.js";
+
+// Lane 1 imports (T11, T12) below this line.
+// Lane 1 imports end.
+// Lane 2 imports (T22, T23) below this line.
+// Lane 2 imports end.
+// Lane 3 imports (T13 to T15) below this line.
+// Lane 3 imports end.
+// Lane 4 imports (T16 to T21) below this line.
+// Lane 4 imports end.
+
+export const JOB_HANDLERS: readonly JobHandlerSpec[] = [
+  copyIssueHandler,
+  hubIssueHandler,
+  hubCommentHandler,
+  hubProjectHandler,
+  // Lane 1 (T11, T12) below this line.
+  // Lane 1 end.
+  // Lane 2 (T22, T23) below this line.
+  // Lane 2 end.
+  // Lane 3 (T13 to T15) below this line.
+  // Lane 3 end.
+  // Lane 4 (T16 to T21) below this line.
+  // Lane 4 end.
+];
