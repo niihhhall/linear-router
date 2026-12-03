@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/niihhhall/linear-router/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/niihhhall/linear-router/actions/workflows/ci.yml)
 ![Phase 1 done](https://img.shields.io/badge/phase%201-done-2ea44f)
-![Tests 324 passing](https://img.shields.io/badge/tests-324%20passing-2ea44f)
+![Tests 406 passing](https://img.shields.io/badge/tests-406%20passing-2ea44f)
 ![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178c6)
 ![Node 22](https://img.shields.io/badge/Node-22-339933)
 ![Hosted on Render](https://img.shields.io/badge/hosted%20on-Render-46e3b7)
@@ -51,7 +51,7 @@
 | Phase | What | State |
 |---|---|---|
 | 1 | One-way sync, Markeye to one test client, on Render | Done 2026-12-03 |
-| 2 | Two-way sync, plus project details, milestones, documents and cycles | Next |
+| 2 | Two-way sync, plus project details, milestones, documents and cycles | Code done 2026-12-03, real test next |
 | 3 | MCP router for Kiro (any workspace, link and resync tools) | Later |
 | 4 | Catch-up job, alerts, add-client command, client GitHub copy, first real client | Later |
 
@@ -90,7 +90,7 @@ Hosting runs on Render: `router-web`, `router-worker` and `router-db`, described
 The database takes no outside connections, so `propose` and `confirm` run as a Render one-off job on `router-worker` (see `docs/render.md`). Only `preview --dry-run` runs on your PC.
 
 ## Tests
-- `pnpm test`: 324 unit tests, all offline.
+- `pnpm test`: 406 unit tests, all offline.
 - Postgres store contract (25 tests) runs on a throwaway Postgres 17 in CI on every push.
 - `pnpm test:live`: read-only checks against real Linear (needs `.env`). Never runs in CI.
 - Also: `pnpm lint`, `pnpm typecheck`, `pnpm check:dashes`, `pnpm codemap:check`.

@@ -6,7 +6,7 @@ Last updated: 2026-12-03.
 | Phase | Tasks | State |
 |---|---|---|
 | 1. One-way sync, Markeye to one test client, on Render | T01 to T10, MARKEYE-197 | DONE 2026-12-03. Live on Render with test mode on; first real test in Especia passed |
-| 2. Two-way sync | T11, T12, T22, T23 | In progress: T11 done (code, live, real test in Wave 3); T12, T22, T23 next |
+| 2. Two-way sync | T11, T12, T22, T23 | Code done 2026-12-03, live on Render. Real Linear test in Wave 3 |
 | 3. MCP router for Kiro | T13 to T15 | Later |
 | 4. Hardening and real clients | T16 to T21, T19 last | Later |
 
@@ -20,7 +20,10 @@ Last updated: 2026-12-03.
 7. **Issue sync out** (T07): the worker copies issues into the linked client project, writes only on change, closes the copy (Canceled plus a note) when an issue is deleted, archived, moved out or marked internal, and never deletes.
 8. **Comment sync out** (T08): comments copy with a `From <name>:` line; `[internal]` comments never leave Markeye; a deleted or newly internal comment has its copy replaced by a note.
 9. **Sync back** (T11, Phase 2): a client edit to a shared issue (title, description, priority, estimate, due date, state) or a client comment comes back to Markeye. When both sides change the same field, the newer change wins and the conflict goes to the sync log. A client delete closes the Markeye issue with a note, never a delete.
-10. **Safety everywhere**: test mode (writes only to Especia, max 5 issues per link), 50 writes per job, 500 writes per hour per client workspace, echo guard, retries after 1, 5 and 15 minutes.
+10. **Project details and milestones** (T12): status, summary, body and milestones of a linked project go both ways. A removed milestone gets `[Removed] ` on its copy.
+11. **Documents** (T22): project documents go both ways. `[internal]` documents stay in Markeye; a removed document's copy gets `[Removed] `.
+12. **Cycles** (T23): a copied issue goes into the client team's matching cycle. Linear's API cannot create cycles, so the router uses the client's existing cycles only.
+13. **Safety everywhere**: test mode (writes only to Especia, max 5 issues per link), 50 writes per job, 500 writes per hour per client workspace, echo guard, retries after 1, 5 and 15 minutes.
 
 ## What it does for the operator
 1. You work in Markeye as usual.
@@ -40,7 +43,7 @@ Last updated: 2026-12-03.
 - Possible later: a small page that shows link health; other hubs besides Markeye.
 
 ## Tests
-- Unit tests: 380 pass locally (`pnpm test`), covering every module listed in `.kiro/steering/codemap.md`.
+- Unit tests: 406 pass locally (`pnpm test`), covering every module listed in `.kiro/steering/codemap.md`.
 - Postgres: the store contract (25 tests) runs on a throwaway Postgres 17 in CI on every push; `pnpm db:migrate` runs there too.
 - Live, read-only (`pnpm test:live`, dev PC, needs `.env`): both workspaces act as `Workspace Router`; teams, team context, issue and comment lookups work. Last run 2026-12-03.
 - Read-only dry run: `Especia Build Updates` with `Especia - Build Updates`, team ESP, 0 issues on each side.

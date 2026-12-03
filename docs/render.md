@@ -26,10 +26,10 @@ The same Render account runs other live services (outreach, alexreview, omnichy,
 ## Webhook per workspace
 | Workspace | Linear webhook id | URL | Resources |
 |---|---|---|---|
-| markeye | `a2c674f9-4cf9-4e06-970e-b28bbc384353` | `https://router-web-f0f7.onrender.com/webhooks/linear/markeye` | Issue, Comment, Project |
-| especia | `c4f104ef-ca82-4aff-ae69-0813f57b1ed5` | `https://router-web-f0f7.onrender.com/webhooks/linear/especia` | Issue, Comment, Project |
+| markeye | `a2c674f9-4cf9-4e06-970e-b28bbc384353` | `https://router-web-f0f7.onrender.com/webhooks/linear/markeye` | Issue, Comment, Project, Document |
+| especia | `c4f104ef-ca82-4aff-ae69-0813f57b1ed5` | `https://router-web-f0f7.onrender.com/webhooks/linear/especia` | Issue, Comment, Project, Document |
 
-Created on 2026-12-03 with the `webhookCreate` mutation and the personal admin key (`allPublicTeams: true`, label `Workspace Router`). The signing secret of each webhook is in `LINEAR_WEBHOOK_SECRET_<SLUG>`.
+Document added on 2026-12-03 for T22 (`webhookUpdate`). Created on 2026-12-03 with the `webhookCreate` mutation and the personal admin key (`allPublicTeams: true`, label `Workspace Router`). The signing secret of each webhook is in `LINEAR_WEBHOOK_SECRET_<SLUG>`.
 Private teams are not covered by `allPublicTeams`; a private team needs its own webhook.
 New client: create the same webhook in the client workspace (Settings, API, Webhooks, or the mutation), then set its secret on both services.
 
