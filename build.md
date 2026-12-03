@@ -45,9 +45,17 @@ Last updated: 2026-12-03.
 - Live, read-only (`pnpm test:live`, dev PC, needs `.env`): both workspaces act as `Workspace Router`; teams, team context, issue and comment lookups work. Last run 2026-12-03.
 - Read-only dry run: `Especia Build Updates` with `Especia - Build Updates`, team ESP, 0 issues on each side.
 - Render (T09, 2026-12-03): health ok with 2 workspaces; a wrong signature gets 401; a signed synthetic webhook is queued and the worker skips it as `not_linked`; real Markeye deliveries (issue and comment) arrive and are skipped as not linked.
-- Not tested yet: a real write to Linear (T10), two-way sync (Phase 2), MCP (Phase 3).
+- T10 first real test (2026-12-03, test mode on, 3 hub issues, 2 copies). Hub project `Router Test` (`P-ESP-12`, team ESP) linked to Especia with plan hash `7b50d5e77a40`; the router created `Router Test` in Especia team ESP. Results, read back from Especia:
+  - A (`ESP-1` in Markeye) copied as Especia `ESP-5` in about 2 seconds, created by `Workspace Router`. Rename copied as an update.
+  - B (`ESP-3`) copied as Especia `ESP-6`. Its normal comment copied with a `From Nihal Mishra:` line. Its `[internal]` comment was skipped.
+  - C (`ESP-2`, label `internal`) was never copied.
+  - B marked `internal` later: the copy went to Canceled with a router note. Nothing was deleted.
+  - Changes the router made in Especia came back as webhooks and were skipped (`client_side_later`, Phase 2 work); no loop.
+- Not tested yet: two-way sync (Phase 2), MCP (Phase 3).
 
 ## Known limits
+- When a shared issue is marked internal later, its copy is closed but its title, description and already copied comments stay readable in the client workspace.
+- The database takes no outside connections, so `pnpm router:link` runs as a Render one-off job on `router-worker` (see `docs/render.md`), not from the dev PC.
 - A crash between creating an issue in Linear and saving its match can make a duplicate on retry.
 - A sub-issue gets its parent link only when the parent was copied first.
 - Thread replies are copied as normal comments.

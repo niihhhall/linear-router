@@ -33,6 +33,10 @@ Created on 2026-12-03 with the `webhookCreate` mutation and the personal admin k
 Private teams are not covered by `allPublicTeams`; a private team needs its own webhook.
 New client: create the same webhook in the client workspace (Settings, API, Webhooks, or the mutation), then set its secret on both services.
 
+## Operator commands (router:link)
+`router-db` has an empty IP allow list, so it takes no connections from outside Render (checked 2026-12-03). Keep it that way.
+Run `pnpm router:link ...` as a Render one-off job on `router-worker` (Render API `POST /v1/services/srv-dc8p1n29lscs738tqptg/jobs` with `startCommand`, or the dashboard). The job uses the service env vars; its output is in the job logs. `preview --dry-run` needs no database and also runs on the dev PC.
+
 ## Check it is live
 - `https://router-web-f0f7.onrender.com/healthz` must return `{"ok":true,"store":"ok","workspaces":2}`.
 - Worker logs at start: `bootstrap.workspace_recorded` for each workspace, then `worker.started` with `testMode: true`.
