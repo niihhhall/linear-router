@@ -20,7 +20,8 @@ The same Render account runs other live services (outreach, alexreview, omnichy,
 - `DATABASE_URL` (internal URL of `router-db`; the dev PC `.env` holds the external URL)
 - `ROUTER_TEST_MODE` (`1` until go-live)
 - Per workspace: `LINEAR_CLIENT_ID_<SLUG>`, `LINEAR_CLIENT_SECRET_<SLUG>`, `LINEAR_WEBHOOK_SECRET_<SLUG>` (set for `MARKEYE` and `ESPECIA` on both services)
-- Later: `MCP_BEARER_TOKEN` (Phase 3), `ALERT_WEBHOOK_URL` (Phase 4)
+- `MCP_BEARER_TOKEN` on `router-web` only (hosted MCP, set 2026-12-03, 48 characters; see `docs/mcp.md`)
+- Later: `ALERT_WEBHOOK_URL` (Phase 4)
 - Never on Render: `LINEAR_KEY_<SLUG>` (personal keys) and `RENDER_API_KEY`.
 
 ## Webhook per workspace

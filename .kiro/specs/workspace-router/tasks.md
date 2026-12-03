@@ -21,9 +21,9 @@ One task = one Linear issue = one PR where possible. Linear ids go in `.kiro/ste
 - [x] T23 Cycles sync: matching client team cycle by name and dates, mirror issue put in it · R27 · skill: sync
 
 ## Phase 3: MCP router for Kiro
-- [ ] T13 MCP server (stdio) with pass-through tools per workspace · R16 · skill: mcp-router
-- [ ] T14 Link tools: list_workspaces, link, unlink, sync_status, resync · R17 · skill: mcp-router
-- [ ] T15 Hosted MCP on Render (`/mcp`, bearer token) and Kiro config runbook · R16
+- [x] T13 MCP server (stdio) with pass-through tools per workspace · R16 · skill: mcp-router
+- [x] T14 Link tools: list_workspaces, link, unlink, sync_status, resync · R17 · skill: mcp-router
+- [x] T15 Hosted MCP on Render (`/mcp`, bearer token) and Kiro config runbook · R16
 
 ## Phase 4: hardening, then real clients
 - [ ] T16 Catch-up cron job · R20 · skill: sync
