@@ -9,6 +9,7 @@
 import { z } from "zod";
 import type { LinkDeps } from "../actions/link.js";
 import type { SyncDeps } from "../actions/sync-issue.js";
+import type { AlertPort } from "../adapters/alert-port.js";
 import type { Job, Side } from "../adapters/store-port.js";
 import { ConfigError, GuardrailError } from "../domain/errors.js";
 
@@ -43,6 +44,8 @@ export type WorkerDeps = SyncDeps &
   LinkDeps & {
     /** Handler lookup; default is the built in list in handlers/index.ts. Tests inject their own. */
     handlers?: JobHandlers;
+    /** Alerts for jobs that failed for good (T17). None: no alert. */
+    alerts?: AlertPort;
   };
 
 export interface WebhookHandlerInput {

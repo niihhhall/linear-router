@@ -96,6 +96,16 @@ export async function processNextJob(deps: WorkerDeps): Promise<JobResult | null
       errorClass,
       errorName: err instanceof Error ? err.name : "unknown",
     });
+    // R21: one alert per job that failed for good (the alert service throttles repeats).
+    const payload = job.payload as { linkId?: unknown } | null;
+    await deps.alerts?.send({
+      workspace: job.sourceSlug,
+      linkId: typeof payload?.linkId === "string" ? payload.linkId : null,
+      jobId: job.id,
+      jobType: job.type,
+      errorClass,
+      attempts: job.attempts,
+    });
     return { jobId: job.id, type: job.type, status: "failed", errorClass };
   }
 }

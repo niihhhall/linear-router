@@ -209,6 +209,32 @@ describe("worker (T07)", () => {
     expect(await processNextJob(deps)).toMatchObject({ status: "skipped", outcome: "not_linked" });
   });
 
+  it("raises one alert for a job that fails for good, none for a retry (T17)", async () => {
+    const sent: { errorClass: string; jobId: string; workspace: string }[] = [];
+    deps.alerts = { send: async (a) => void sent.push(a) };
+    await webhook("al1", "markeye", "Issue", "update", { data: {} });
+    expect(await processNextJob(deps)).toMatchObject({
+      status: "failed",
+      errorClass: "GuardrailError",
+    });
+    expect(sent).toEqual([
+      expect.objectContaining({ errorClass: "GuardrailError", workspace: "markeye" }),
+    ]);
+    linear.failNext("createIssue", new RateLimitError("limit"));
+    await store.enqueueJob(
+      {
+        deliveryId: "al2",
+        sourceSlug: "markeye",
+        type: COPY_ISSUE_JOB,
+        action: "create",
+        payload: { linkId: link.id, hubIssueId: "hub-i1" },
+      },
+      clock,
+    );
+    expect(await processNextJob(deps)).toMatchObject({ status: "retry" });
+    expect(sent).toHaveLength(1);
+  });
+
   it("routes a client comment webhook by its issue, and skips one off a linked project (T11)", async () => {
     await webhook("w8c", "acme", "Comment", "create", {
       data: { id: "client-k1", issueId: "client-unknown" },
