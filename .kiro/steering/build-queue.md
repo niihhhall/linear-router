@@ -11,7 +11,7 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 | # | Item | Linear | Note |
 |---|---|---|---|
 | 0 | Docs and steering set up | none | DONE 2026-12-03: steering, spec, skills, build.md, README, CONTEXT, runbooks pushed to main of `niihhhall/linear-router` (private). Linear project and 21 issues created |
-| 1 | T01 Repo scaffold | MARKEYE-174 | NEXT. No blockers |
+| 1 | T01 Repo scaffold | MARKEYE-174 | IN PROGRESS 2026-12-03: branch `markeye-174-repo-scaffold`, plan in the Linear issue |
 | 2 | T02 Registry | MARKEYE-175 | |
 | 3 | T03 Linear service | MARKEYE-176 | Keys ready (Markeye, Especia) |
 | 4 | T04 Database | MARKEYE-177 | |
