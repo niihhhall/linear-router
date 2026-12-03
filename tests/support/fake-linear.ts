@@ -3,6 +3,7 @@
 import type {
   IssueCreateInput,
   IssueUpdateInput,
+  LinearComment,
   LinearIssueSummary,
   LinearPort,
   LinearPorts,
@@ -21,6 +22,8 @@ export interface FakeWorkspace {
   fullIssues?: Record<string, HubIssue>;
   /** Team details by team id, for `getTeamContext`. */
   contexts?: Record<string, ClientContext>;
+  /** Comments by id, for `getComment`. */
+  comments?: Record<string, LinearComment>;
 }
 
 export type FakeWrite =
@@ -28,7 +31,8 @@ export type FakeWrite =
   | { slug: string; kind: "createIssue"; input: IssueCreateInput; id: string }
   | { slug: string; kind: "updateIssue"; id: string; input: IssueUpdateInput }
   | { slug: string; kind: "createIssueLabel"; input: { teamId: string; name: string }; id: string }
-  | { slug: string; kind: "createComment"; input: { issueId: string; body: string } };
+  | { slug: string; kind: "createComment"; input: { issueId: string; body: string }; id: string }
+  | { slug: string; kind: "updateComment"; id: string; body: string };
 
 export interface FakeLinear extends LinearPorts {
   writes: FakeWrite[];
@@ -108,8 +112,14 @@ export function fakeLinear(world: Record<string, FakeWorkspace>): FakeLinear {
       },
       createComment: async (input) => {
         maybeFail("createComment");
-        writes.push({ slug, kind: "createComment", input: { ...input } });
-        return { id: next(`${slug}-comment`) };
+        const id = next(`${slug}-comment`);
+        writes.push({ slug, kind: "createComment", input: { ...input }, id });
+        return { id };
+      },
+      getComment: async (id) => structuredClone(ws.comments?.[id] ?? null),
+      updateComment: async (id, body) => {
+        maybeFail("updateComment");
+        writes.push({ slug, kind: "updateComment", id, body });
       },
     };
   };

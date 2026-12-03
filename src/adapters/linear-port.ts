@@ -68,6 +68,19 @@ export interface LinearPort {
   updateIssue(issueId: string, input: IssueUpdateInput): Promise<void>;
   createIssueLabel(input: { teamId: string; name: string }): Promise<{ id: string; name: string }>;
   createComment(input: { issueId: string; body: string }): Promise<{ id: string }>;
+
+  /** One comment with its issue and author; null when it was deleted. */
+  getComment(commentId: string): Promise<LinearComment | null>;
+  /** Write. Blocked by test mode for workspaces without `test: true` (R19). */
+  updateComment(commentId: string, body: string): Promise<void>;
+}
+
+export interface LinearComment {
+  id: string;
+  body: string;
+  issueId: string;
+  authorName: string | null;
+  updatedAt: string;
 }
 
 export type IssueCreateInput = IssueWrite & { teamId: string; projectId: string };

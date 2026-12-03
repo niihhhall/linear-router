@@ -11,6 +11,7 @@
 import { LinearErrorType, LinearGraphQLClient, LinearError as SdkLinearError } from "@linear/sdk";
 import { z } from "zod";
 import type {
+  LinearComment,
   LinearIssueSummary,
   LinearPort,
   LinearPorts,
@@ -85,6 +86,26 @@ const LABEL_CREATE =
   "mutation RouterLabelCreate($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { success issueLabel { id name } } }";
 const COMMENT_CREATE =
   "mutation RouterCommentCreate($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id } } }";
+
+const COMMENT_BY_ID =
+  "query RouterComment($id: ID!) { comments(filter: { id: { eq: $id } }, first: 1) { nodes { id body updatedAt user { name } issue { id } } } }";
+const COMMENT_UPDATE =
+  "mutation RouterCommentUpdate($id: String!, $input: CommentUpdateInput!) { commentUpdate(id: $id, input: $input) { success } }";
+
+const CommentData = z.object({
+  comments: z.object({
+    nodes: z.array(
+      z.object({
+        id: z.string().min(1),
+        body: z.string(),
+        updatedAt: z.string(),
+        user: z.object({ name: z.string() }).nullable(),
+        issue: z.object({ id: z.string() }).nullable(),
+      }),
+    ),
+  }),
+});
+const CommentUpdateData = z.object({ commentUpdate: z.object({ success: z.boolean() }) });
 
 const IssueData = z.object({
   issues: z.object({
@@ -656,6 +677,41 @@ export function createLinearPorts(
             if (!r.success || !r.comment)
               throw new LinearError(`Linear did not create the comment in workspace "${slug}"`);
             return r.comment;
+          },
+          { write: true },
+        );
+      },
+
+      getComment: (commentId) =>
+        run("comment.get", async (): Promise<LinearComment | null> => {
+          const n = read(
+            CommentData,
+            await graphql(COMMENT_BY_ID, { id: commentId }),
+            "comment.get",
+          ).comments.nodes[0];
+          if (!n?.issue) return null;
+          return {
+            id: n.id,
+            body: n.body,
+            issueId: n.issue.id,
+            authorName: n.user?.name ?? null,
+            updatedAt: n.updatedAt,
+          };
+        }),
+
+      updateComment: async (commentId, body) => {
+        registry.assertWriteAllowed(slug);
+        await run(
+          "comment.update",
+          async () => {
+            const r = read(
+              CommentUpdateData,
+              await graphql(COMMENT_UPDATE, { id: commentId, input: { body } }),
+              "comment.update",
+            );
+            if (!r.commentUpdate.success) {
+              throw new LinearError(`Linear did not update the comment in workspace "${slug}"`);
+            }
           },
           { write: true },
         );
