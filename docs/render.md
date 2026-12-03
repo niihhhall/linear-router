@@ -6,7 +6,7 @@ Status: planned, nothing deployed yet (deploy is task T09).
 | Name | Type | Start command | Notes |
 |---|---|---|---|
 | `router-web` | Web service | `pnpm start:web` | Public URL gets the Linear webhooks |
-| `router-worker` | Background worker | `pnpm start:worker` | Writes to Linear |
+| `router-worker` | Background worker | `pnpm start:worker` | Runs jobs: copies hub issues to client projects, label trigger; retries after 1, 5 and 15 minutes |
 | `router-reconcile` | Cron job, every 15 min | `pnpm start:reconcile` | Phase 4 |
 | `router-db` | Postgres | none | Holds links, jobs and sync log |
 

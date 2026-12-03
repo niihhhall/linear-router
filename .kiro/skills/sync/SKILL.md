@@ -17,5 +17,6 @@ Steps:
 7. Write through LinearPort. Save the new content hash.
 
 Rules: never delete (R11). Retries: 3 with back off, then failed plus alert.
-Code: `src/domain/*.ts`, `src/actions/write-*.ts`, `src/workers/run-jobs.ts`, `src/workers/reconcile.ts`.
-Test: one test file per action in `tests/unit/`.
+Code: `src/domain/mapping.ts`, `src/actions/sync-issue.ts`, `src/workers/run-jobs.ts`, `src/workers/worker.ts` (reconcile comes with T16).
+Test: `tests/unit/mapping.test.ts`, `tests/unit/sync-issue.test.ts`, `tests/unit/run-jobs.test.ts`, `tests/unit/linear-issues.test.ts`.
+Run: `pnpm dev:worker` (this PC, needs `DATABASE_URL`), `pnpm start:worker` (Render).
