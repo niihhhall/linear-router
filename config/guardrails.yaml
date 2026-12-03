@@ -1,0 +1,7 @@
+# Guardrail values. The loader (T02) rejects any value looser than .kiro/steering/guardrails.md.
+# You can tighten these, never loosen them.
+max_writes_per_job: 50
+max_writes_per_hour_per_workspace: 500
+test_max_issues_per_run: 5
+internal_label: internal
+internal_comment_prefix: "[internal]"
