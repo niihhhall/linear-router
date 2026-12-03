@@ -249,6 +249,35 @@ describe("test mode (R19)", () => {
     expect(() => registry.assertWriteAllowed("markeye")).toThrow(/test mode/);
   });
 
+  it("allows hub writes only inside the hub project named exactly Router Test while on", () => {
+    const registry = createRegistry(workspaces, { ROUTER_TEST_MODE: "1" });
+    expect(() =>
+      registry.assertWriteAllowed("markeye", { hubProjectName: "Router Test" }),
+    ).not.toThrow();
+    for (const name of ["router test", " Router Test", "Router Test ", "Other", null]) {
+      expect(() => registry.assertWriteAllowed("markeye", { hubProjectName: name })).toThrow(
+        GuardrailError,
+      );
+    }
+    expect(() => registry.assertWriteAllowed("markeye")).toThrow(/Router Test/);
+  });
+
+  it("never lets the Router Test scope open a client workspace without test: true", () => {
+    const registry = createRegistry(workspaces, { ROUTER_TEST_MODE: "1" });
+    expect(() => registry.assertWriteAllowed("beta-co", { hubProjectName: "Router Test" })).toThrow(
+      GuardrailError,
+    );
+    expect(() => registry.assertWriteAllowed("acme", { hubProjectName: null })).not.toThrow();
+    expect(() => registry.assertWriteAllowed("nobody", { hubProjectName: "Router Test" })).toThrow(
+      ConfigError,
+    );
+  });
+
+  it("ignores the scope while off", () => {
+    const registry = createRegistry(workspaces, {});
+    expect(() => registry.assertWriteAllowed("markeye", { hubProjectName: "Other" })).not.toThrow();
+  });
+
   it("allows writes to every known workspace while off", () => {
     const registry = createRegistry(workspaces, { ROUTER_TEST_MODE: "0" });
     for (const slug of ["markeye", "acme", "beta-co"]) {

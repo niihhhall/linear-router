@@ -44,8 +44,20 @@ export interface Registry {
   webhookSecret(slug: string): string;
   /** True when `ROUTER_TEST_MODE=1`. */
   isTestMode(): boolean;
-  /** Test mode on: only workspaces with `test: true` may be written. Else GuardrailError. */
-  assertWriteAllowed(slug: string): void;
+  /**
+   * Test mode on: writes go only to workspaces with `test: true`, or to the hub inside the hub
+   * project named exactly `Router Test` (scope). Else GuardrailError. Test mode off: always allowed.
+   */
+  assertWriteAllowed(slug: string, scope?: WriteScope): void;
+}
+
+/** The one hub project test mode lets the router write into (operator default, 2026-12-03). */
+export const TEST_HUB_PROJECT_NAME = "Router Test";
+
+/** Where a write lands, for the test mode hub rule. */
+export interface WriteScope {
+  /** Name of the hub project the write lands in, as read from Linear; null when not inside one. */
+  hubProjectName: string | null;
 }
 
 const SLUG = /^[a-z][a-z0-9-]{0,39}$/;
@@ -160,13 +172,15 @@ export function createRegistry(workspaces: readonly WorkspaceConfig[], env: EnvS
     }),
     webhookSecret: (slug) => secret(slug, (w) => w.webhookSecretEnv),
     isTestMode: () => testMode,
-    assertWriteAllowed: (slug) => {
+    assertWriteAllowed: (slug, scope) => {
       const w = find(slug);
-      if (testMode && !w.test) {
-        throw new GuardrailError(
-          `test mode is on: writes to workspace "${slug}" are blocked (test: false)`,
-        );
-      }
+      if (!testMode || w.test) return;
+      if (w.role === "hub" && scope?.hubProjectName === TEST_HUB_PROJECT_NAME) return;
+      throw new GuardrailError(
+        w.role === "hub"
+          ? `test mode is on: writes to workspace "${slug}" are allowed only in the hub project "${TEST_HUB_PROJECT_NAME}"`
+          : `test mode is on: writes to workspace "${slug}" are blocked (test: false)`,
+      );
     },
   };
 }
