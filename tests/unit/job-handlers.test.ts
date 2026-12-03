@@ -45,13 +45,17 @@ describe("createJobHandlers", () => {
     expect(handlers.routerJob("Issue")).toBeUndefined();
   });
 
-  it("builds the built in list: Phase 1 out handlers plus client issue back (T11)", () => {
+  it("builds the built in list: Phase 1 out handlers plus the Phase 2 handlers", () => {
     const handlers = createJobHandlers(JOB_HANDLERS);
     expect(handlers.webhook("Issue", "client")).toBeDefined();
     expect(handlers.routerJob(COPY_ISSUE_JOB)).toBeDefined();
     for (const type of ["Issue", "Comment", "Project"]) {
       expect(handlers.webhook(type, "hub")).toBeDefined();
     }
-    expect(handlers.webhook("Project", "client")).toBeUndefined();
+    for (const type of ["Issue", "Comment", "Project", "Document"]) {
+      expect(handlers.webhook(type, "client")).toBeDefined();
+    }
+    expect(handlers.webhook("Document", "hub")).toBeDefined();
+    expect(handlers.webhook("Cycle", "hub")).toBeUndefined();
   });
 });

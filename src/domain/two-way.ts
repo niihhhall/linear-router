@@ -85,6 +85,36 @@ export function changedFields(
   return changed;
 }
 
+/** One side of a generic two way record: values now, values at the last sync (null: none yet). */
+export interface SideValues<F extends string> {
+  now: Record<F, unknown>;
+  before: Record<F, unknown> | null;
+  updatedAt: string;
+}
+
+/**
+ * The same rule as `planIssueSync` for any record (T12 project details and milestones, T22
+ * documents). Callers pass values in compare form (for example a status as lower case name and type).
+ */
+export function planFields<F extends string>(
+  fields: readonly F[],
+  hub: SideValues<F>,
+  client: SideValues<F>,
+  source: "hub" | "client",
+): ConflictResult<F> {
+  const changed = (side: SideValues<F>, isSource: boolean): Partial<Record<F, unknown>> => {
+    const out: Partial<Record<F, unknown>> = {};
+    for (const f of fields) {
+      if (side.before ? !same(side.now[f], side.before[f]) : isSource) out[f] = side.now[f];
+    }
+    return out;
+  };
+  return resolveFields(
+    { updatedAt: hub.updatedAt, changed: changed(hub, source === "hub") },
+    { updatedAt: client.updatedAt, changed: changed(client, source === "client") },
+  );
+}
+
 /**
  * Decides which fields go where. With no snapshot, the side that sent the change counts as having
  * changed every field (the other side as unchanged), so a first two way pass never loses that change.

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { COPY_ISSUE_JOB, onHubProjectChanged } from "../../actions/link.js";
 import { type CommentOutcome, syncCommentOut } from "../../actions/sync-comment.js";
 import { type SyncOutcome, syncIssueOut } from "../../actions/sync-issue.js";
+import { syncProject } from "../../actions/sync-project.js";
 import {
   type Handled,
   type RouterJobSpec,
@@ -89,8 +90,18 @@ export const hubProjectHandler: WebhookHandlerSpec = {
   kind: "webhook",
   type: "Project",
   side: "hub",
-  handle: async ({ payload, deps }) => {
+  handle: async ({ job, payload, deps }) => {
     const r = await onHubProjectChanged({ projectId: payload.data.id }, deps);
-    return { status: r.outcome === "proposed" ? "done" : "skipped", outcome: r.outcome };
+    if (r.outcome === "proposed") return { status: "done", outcome: r.outcome };
+    // A linked project: its status, summary, body and milestones go to the client (T12).
+    const link = await deps.store.findLiveLinkByHubProject(payload.data.id);
+    if (link?.status === "active") {
+      const p = await syncProject({ linkId: link.id, source: "hub", jobId: job.id }, deps);
+      return {
+        status: p.outcome === "updated" ? "done" : "skipped",
+        outcome: `project_${p.outcome}`,
+      };
+    }
+    return { status: "skipped", outcome: r.outcome };
   },
 };
