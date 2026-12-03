@@ -10,7 +10,7 @@
  * onHubProjectChanged: the `client:<slug>` label on a hub project makes a proposal.
  */
 
-import type { LinearPorts, LinearProject } from "../adapters/linear-port.js";
+import type { LinearPort, LinearPorts, LinearProject } from "../adapters/linear-port.js";
 import type { LogPort } from "../adapters/log-port.js";
 import type { Link, StorePort } from "../adapters/store-port.js";
 import { type ErrorCode, GuardrailError, RouterError } from "../domain/errors.js";
@@ -75,7 +75,9 @@ function requireClient(registry: Registry, slug: string) {
   return workspace;
 }
 
-async function requireHubProject(deps: LinkDeps, projectId: string): Promise<LinearProject> {
+type ReadDeps = Pick<LinkDeps, "registry" | "ports" | "guardrails">;
+
+async function requireHubProject(deps: ReadDeps, projectId: string): Promise<LinearProject> {
   const project = await deps.ports.forWorkspace(deps.registry.hub().slug).getProject(projectId);
   if (!project)
     throw new GuardrailError(`hub project ${projectId} was not found or the app cannot see it`);
@@ -86,7 +88,7 @@ async function requireHubProject(deps: LinkDeps, projectId: string): Promise<Lin
 }
 
 async function pickTeam(
-  deps: LinkDeps,
+  deps: ReadDeps,
   clientSlug: string,
   teamKey: string | undefined,
   clientProject: LinearProject | null,
@@ -314,4 +316,63 @@ export async function onHubProjectChanged(
     deps.log.warn("link.trigger_refused", { hubProjectId: input.projectId, errorClass: err.code });
     return { outcome: "refused", errorClass: err.code };
   }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A project id is used as it is; a name must match exactly one project in that workspace. */
+export async function resolveProjectId(port: LinearPort, idOrName: string): Promise<string> {
+  if (UUID.test(idOrName)) return idOrName;
+  const found = await port.findProjectsByName(idOrName);
+  const only = found.length === 1 ? found[0] : undefined;
+  if (!only) {
+    throw new GuardrailError(
+      found.length === 0
+        ? `no project is named "${idOrName}"; check the name or use the project id`
+        : `${found.length} projects are named "${idOrName}"; use the project id`,
+    );
+  }
+  return only.id;
+}
+
+export interface DryRun {
+  mode: Proposal["mode"];
+  hubProjectName: string;
+  clientProjectName: string | null;
+  clientTeamKey: string;
+  plan: MatchPlan;
+}
+
+/** The same checks and plan as `proposeLink`, with no store and no writes. */
+export async function dryRunPlan(input: ProposeInput, deps: ReadDeps): Promise<DryRun> {
+  requireClient(deps.registry, input.clientSlug);
+  const hubProject = await requireHubProject(deps, input.hubProjectId);
+  const labelled = clientSlugFromLabels(hubProject.labelNames);
+  if (labelled !== null && labelled !== input.clientSlug) {
+    throw new GuardrailError(
+      `hub project ${input.hubProjectId} has the label client:${labelled}, not client:${input.clientSlug} (R7)`,
+    );
+  }
+  const clientPort = deps.ports.forWorkspace(input.clientSlug);
+  let clientProject: LinearProject | null = null;
+  if (input.clientProjectId !== undefined) {
+    clientProject = await clientPort.getProject(input.clientProjectId);
+    if (!clientProject) {
+      throw new GuardrailError(
+        `client project ${input.clientProjectId} was not found or the app cannot see it`,
+      );
+    }
+  }
+  const team = await pickTeam(deps, input.clientSlug, input.clientTeamKey, clientProject);
+  const hubIssues = await deps.ports
+    .forWorkspace(deps.registry.hub().slug)
+    .listProjectIssues(hubProject.id);
+  const clientIssues = clientProject ? await clientPort.listProjectIssues(clientProject.id) : [];
+  return {
+    mode: clientProject ? "existing_project" : "new_project",
+    hubProjectName: hubProject.name,
+    clientProjectName: clientProject?.name ?? null,
+    clientTeamKey: team.key,
+    plan: buildMatchPlan(hubIssues, clientIssues, { internalLabel: deps.guardrails.internalLabel }),
+  };
 }
