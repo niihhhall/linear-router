@@ -222,6 +222,46 @@ describe("createRegistry", () => {
   });
 });
 
+describe("github repos per client (T20)", () => {
+  const withGithub = (extra: string) =>
+    `workspaces:\n  - slug: markeye\n    role: hub\n    client_id_env: ID_M\n    client_secret_env: SECRET_M\n    webhook_secret_env: HOOK_M\n    test: false\n  - slug: acme\n    role: client\n    client_id_env: ID_A\n    client_secret_env: SECRET_A\n    webhook_secret_env: HOOK_A\n    test: true\n${extra}`;
+
+  it("reads hub and client repo pairs for a client", () => {
+    const list = parseWorkspaces(
+      withGithub(
+        "    github:\n      - hub_repo: niihhhall/acme-app\n        client_repo: acme/acme-app\n",
+      ),
+    );
+    expect(list[1]?.github).toEqual([
+      { hubRepo: "niihhhall/acme-app", clientRepo: "acme/acme-app" },
+    ]);
+    expect(list[0]?.github).toBeUndefined();
+  });
+
+  it("rejects a repo that is not owner/name, or one hub repo for two clients", () => {
+    expect(() =>
+      parseWorkspaces(
+        withGithub("    github:\n      - hub_repo: acme-app\n        client_repo: acme/acme-app\n"),
+      ),
+    ).toThrow(ConfigError);
+    const two = `${withGithub("    github:\n      - hub_repo: niihhhall/app\n        client_repo: acme/app\n")}  - slug: beta\n    role: client\n    client_id_env: ID_B\n    client_secret_env: SECRET_B\n    webhook_secret_env: HOOK_B\n    test: false\n    github:\n      - hub_repo: niihhhall/app\n        client_repo: beta/app\n`;
+    expect(() => parseWorkspaces(two)).toThrow(/more than one client/);
+  });
+
+  it("returns repo lists as copies", () => {
+    const registry = createRegistry(
+      parseWorkspaces(
+        withGithub(
+          "    github:\n      - hub_repo: niihhhall/acme-app\n        client_repo: acme/acme-app\n",
+        ),
+      ),
+      {},
+    );
+    registry.get("acme").github?.pop();
+    expect(registry.get("acme").github).toHaveLength(1);
+  });
+});
+
 describe("test mode (R19)", () => {
   const workspaces = parseWorkspaces(FIXTURE);
 

@@ -21,6 +21,13 @@ export interface WorkspaceConfig {
   clientSecretEnv: string;
   webhookSecretEnv: string;
   test: boolean;
+  /** Client only (T20, R24): hub repos copied to this client's repos, `owner/name`. */
+  github?: RepoPair[];
+}
+
+export interface RepoPair {
+  hubRepo: string;
+  clientRepo: string;
 }
 
 export type EnvSource = Readonly<Record<string, string | undefined>>;
@@ -61,6 +68,8 @@ export interface WriteScope {
 }
 
 const SLUG = /^[a-z][a-z0-9-]{0,39}$/;
+/** A GitHub repo as `owner/name` (T20, R24). */
+const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
 const ENV_NAME = /^[A-Z][A-Z0-9_]*$/;
 const TEST_MODE_ENV = "ROUTER_TEST_MODE";
 
@@ -80,6 +89,16 @@ const WorkspacesFile = z.strictObject({
         client_secret_env: envName,
         webhook_secret_env: envName,
         test: z.boolean(),
+        github: z
+          .array(
+            z.strictObject({
+              hub_repo: z
+                .string()
+                .regex(REPO, "must be owner/name, for example niihhhall/acme-app"),
+              client_repo: z.string().regex(REPO, "must be owner/name, for example acme/acme-app"),
+            }),
+          )
+          .optional(),
       }),
     )
     .min(1, "list at least one workspace"),
@@ -91,14 +110,33 @@ export function parseWorkspaces(
   source = "config/workspaces.yaml",
 ): WorkspaceConfig[] {
   const file = checkWith(WorkspacesFile, parseYamlText(text, source), source);
-  const workspaces: WorkspaceConfig[] = file.workspaces.map((w) => ({
-    slug: w.slug,
-    role: w.role,
-    clientIdEnv: w.client_id_env,
-    clientSecretEnv: w.client_secret_env,
-    webhookSecretEnv: w.webhook_secret_env,
-    test: w.test,
-  }));
+  const workspaces: WorkspaceConfig[] = file.workspaces.map((w) => {
+    const ws: WorkspaceConfig = {
+      slug: w.slug,
+      role: w.role,
+      clientIdEnv: w.client_id_env,
+      clientSecretEnv: w.client_secret_env,
+      webhookSecretEnv: w.webhook_secret_env,
+      test: w.test,
+    };
+    if (w.github) {
+      if (w.role !== "client") {
+        throw new ConfigError(
+          `${source}: github repos belong to a client workspace, not "${w.slug}"`,
+        );
+      }
+      ws.github = w.github.map((g) => ({ hubRepo: g.hub_repo, clientRepo: g.client_repo }));
+    }
+    return ws;
+  });
+  // One hub repo goes to one client only (one client per link, never client A into client B).
+  const hubRepos = new Set<string>();
+  for (const g of workspaces.flatMap((w) => w.github ?? [])) {
+    const key = g.hubRepo.toLowerCase();
+    if (hubRepos.has(key))
+      throw new ConfigError(`${source}: hub repo ${g.hubRepo} is listed for more than one client`);
+    hubRepos.add(key);
+  }
 
   const slugs = new Set<string>();
   const envNames = new Set<string>();
@@ -159,8 +197,8 @@ export function createRegistry(workspaces: readonly WorkspaceConfig[], env: EnvS
   };
 
   return {
-    list: () => workspaces.map((w) => ({ ...find(w.slug) })),
-    get: (slug) => ({ ...find(slug) }),
+    list: () => workspaces.map((w) => structuredClone(find(w.slug))),
+    get: (slug) => structuredClone(find(slug)),
     hub: () => {
       const hub = [...bySlug.values()].find((w) => w.role === "hub");
       if (!hub) throw new ConfigError("no hub workspace in config/workspaces.yaml");

@@ -1,0 +1,69 @@
+# Copies `main` of this hub repo to `main` of one client repo (T20, R24).
+# Copy this file to `.github/workflows/client-mirror.yml` in the HUB repo (not in linear-router).
+# Set up once per hub repo (docs/github-mirror.md):
+#   Repo variable CLIENT_REPO: the client repo as owner/name, for example acme/acme-app.
+#   Repo secret CLIENT_DEPLOY_KEY: the private half of a deploy key with write access to that repo only.
+# Rules: same commits, never a force push; a rejected push fails the run loudly.
+name: Copy main to the client repo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: client-mirror
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLIENT_REPO: ${{ vars.CLIENT_REPO }}
+    steps:
+      - name: Check the settings
+        env:
+          DEPLOY_KEY: ${{ secrets.CLIENT_DEPLOY_KEY }}
+        run: |
+          if ! printf '%s' "$CLIENT_REPO" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$'; then
+            echo "::error::Set the repo variable CLIENT_REPO to owner/name (Settings, Secrets and variables, Actions, Variables)"
+            exit 1
+          fi
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::Add the repo secret CLIENT_DEPLOY_KEY (Settings, Secrets and variables, Actions)"
+            exit 1
+          fi
+
+      - name: Check out every commit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Load the deploy key
+        env:
+          DEPLOY_KEY: ${{ secrets.CLIENT_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/client_deploy
+          chmod 600 ~/.ssh/client_deploy
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Push main to the client repo (never force)
+        env:
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/client_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+        run: |
+          if ! git push "git@github.com:${CLIENT_REPO}.git" "HEAD:refs/heads/main"; then
+            echo "::error::The client repo refused the push. If it has commits you do not have, agree with the client and pull them into this repo first. If it says permission denied, add the deploy key again with write access."
+            exit 1
+          fi
+          echo "Copied $(git rev-parse --short HEAD) to ${CLIENT_REPO} main"
+
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/client_deploy
