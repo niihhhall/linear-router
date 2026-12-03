@@ -1,14 +1,14 @@
 /**
  * Checks `.env.example` against the env names the router uses. Run: `pnpm check:env`.
  *
- * Rules: every name has an empty value, no name is listed twice, every name is used, and every
- * key or secret named in `config/workspaces.yaml` is listed. Values are never printed.
+ * Rules: every name has an empty value, no name is listed twice, every name is used, and every app,
+ * client secret or webhook secret named in `config/workspaces.yaml` is listed. Values are never printed.
  */
 
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { STATIC_ENV_NAMES } from "../src/domain/env-names.js";
-import { parseWorkspaces } from "../src/domain/registry.js";
+import { envNamesOf, parseWorkspaces } from "../src/domain/registry.js";
 
 export interface EnvLine {
   name: string;
@@ -32,7 +32,7 @@ export function parseEnvExample(text: string): EnvLine[] {
 
 /** Env names of every workspace key and webhook secret, in file order. Uses the registry rules. */
 export function workspaceEnvNames(workspacesYaml: string): string[] {
-  return parseWorkspaces(workspacesYaml).flatMap((w) => [w.apiKeyEnv, w.webhookSecretEnv]);
+  return parseWorkspaces(workspacesYaml).flatMap(envNamesOf);
 }
 
 /** Returns a list of problems. An empty list means the check passed. */

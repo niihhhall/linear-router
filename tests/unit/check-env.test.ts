@@ -6,13 +6,14 @@ const WORKSPACES = `
 workspaces:
   - slug: markeye
     role: hub
-    api_key_env: LINEAR_KEY_MARKEYE
+    client_id_env: LINEAR_CLIENT_ID_MARKEYE
+    client_secret_env: LINEAR_CLIENT_SECRET_MARKEYE
     webhook_secret_env: LINEAR_WEBHOOK_SECRET_MARKEYE
     test: false
 `;
 
 const staticLines = STATIC_ENV_NAMES.map((name) => `${name}=`).join("\n");
-const GOOD_EXAMPLE = `# comment\n${staticLines}\nLINEAR_KEY_MARKEYE=\nLINEAR_WEBHOOK_SECRET_MARKEYE=\n`;
+const GOOD_EXAMPLE = `# comment\n${staticLines}\nLINEAR_CLIENT_ID_MARKEYE=\nLINEAR_CLIENT_SECRET_MARKEYE=\nLINEAR_WEBHOOK_SECRET_MARKEYE=\n`;
 
 describe("parseEnvExample", () => {
   it("reads names and values and skips comments and blank lines", () => {
@@ -24,9 +25,10 @@ describe("parseEnvExample", () => {
 });
 
 describe("workspaceEnvNames", () => {
-  it("collects the key and secret env names of every workspace", () => {
+  it("collects the app and webhook env names of every workspace", () => {
     expect(workspaceEnvNames(WORKSPACES)).toEqual([
-      "LINEAR_KEY_MARKEYE",
+      "LINEAR_CLIENT_ID_MARKEYE",
+      "LINEAR_CLIENT_SECRET_MARKEYE",
       "LINEAR_WEBHOOK_SECRET_MARKEYE",
     ]);
   });
@@ -39,10 +41,10 @@ describe("checkEnv", () => {
 
   it("fails when .env.example holds a value", () => {
     const problems = checkEnv(
-      GOOD_EXAMPLE.replace("LINEAR_KEY_MARKEYE=", "LINEAR_KEY_MARKEYE=abc"),
+      GOOD_EXAMPLE.replace("LINEAR_CLIENT_ID_MARKEYE=", "LINEAR_CLIENT_ID_MARKEYE=abc"),
       WORKSPACES,
     );
-    expect(problems.join("\n")).toMatch(/LINEAR_KEY_MARKEYE has a value/);
+    expect(problems.join("\n")).toMatch(/LINEAR_CLIENT_ID_MARKEYE has a value/);
   });
 
   it("fails on a name nobody uses", () => {

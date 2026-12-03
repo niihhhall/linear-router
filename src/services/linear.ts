@@ -1,8 +1,11 @@
 /**
- * Linear service: one `@linear/sdk` client per workspace, with rate limit back off (R2, tech rule 9).
+ * Linear service: one GraphQL client per workspace that acts as the OAuth app `Workspace Router`.
  *
- * Each client gets only its own workspace's key from the registry. Errors name the workspace slug,
- * the step and the Linear error type; they never hold the key or text from Linear.
+ * Each workspace gets an app actor token with the client credentials grant (MARKEYE-197), using
+ * only that workspace's app id and secret from the registry (R2). The token is kept, renewed when
+ * less than a day is left, and renewed once after a 401. Rate limits follow Linear's headers
+ * (tech rule 9). Errors name the workspace slug, the step and the Linear error type; they never
+ * hold the client id, the secret, a token or text from Linear.
  */
 
 import { LinearErrorType, LinearGraphQLClient, LinearError as SdkLinearError } from "@linear/sdk";
@@ -16,7 +19,7 @@ import {
   readRateLimitHeaders,
   retryDelayMs,
 } from "../domain/backoff.js";
-import { AuthError, LinearError, RateLimitError, type RouterError } from "../domain/errors.js";
+import { AuthError, LinearError, RateLimitError, RouterError } from "../domain/errors.js";
 import type { Registry } from "../domain/registry.js";
 
 export interface LinearServiceOptions {
@@ -28,13 +31,26 @@ export interface LinearServiceOptions {
 }
 
 const LINEAR_API_URL = "https://api.linear.app/graphql";
+const LINEAR_TOKEN_URL = "https://api.linear.app/oauth/token";
+/** One scope set everywhere: a token with other scopes revokes the app's tokens in that workspace. */
+const APP_SCOPE = "read,write";
+/** Renew the token when less than this is left. Tokens last 30 days. */
+const TOKEN_RENEW_BEFORE_MS = 86_400_000;
 
-const VIEWER_QUERY = "query RouterViewer { viewer { id name } organization { id name urlKey } }";
+const VIEWER_QUERY =
+  "query RouterViewer { viewer { id name app } organization { id name urlKey } }";
 
 const ViewerData = z.object({
-  viewer: z.object({ id: z.string().min(1), name: z.string() }),
+  viewer: z.object({ id: z.string().min(1), name: z.string(), app: z.boolean().nullish() }),
   organization: z.object({ id: z.string().min(1), name: z.string(), urlKey: z.string() }),
 });
+
+const TokenReply = z.object({
+  access_token: z.string().min(1),
+  expires_in: z.number().positive(),
+});
+
+const TokenErrorReply = z.object({ error_description: z.string() }).partial();
 
 const RETRYABLE_TYPES = new Set<LinearErrorType>([
   LinearErrorType.NetworkError,
@@ -43,15 +59,32 @@ const RETRYABLE_TYPES = new Set<LinearErrorType>([
   LinearErrorType.Unknown,
 ]);
 
+/** Router errors that are safe to try again. Kept outside the error so messages stay plain. */
+const RETRYABLE = new WeakSet<Error>();
+
+function retryable<T extends Error>(err: T): T {
+  RETRYABLE.add(err);
+  return err;
+}
+
 interface Mapped {
   error: RouterError;
   retryable: boolean;
   rateLimited: boolean;
+  /** Linear said the token is not valid: renew it once and try again. */
+  tokenRejected: boolean;
 }
 
 function mapError(err: unknown, slug: string, step: string, hint: RateLimitHint): Mapped {
   const where = `workspace "${slug}" during ${step}`;
-  if (err instanceof RateLimitError) return { error: err, retryable: false, rateLimited: true };
+  if (err instanceof RouterError) {
+    return {
+      error: err,
+      retryable: RETRYABLE.has(err),
+      rateLimited: err instanceof RateLimitError,
+      tokenRejected: false,
+    };
+  }
   if (err instanceof SdkLinearError) {
     const type = err.type ?? LinearErrorType.Unknown;
     const status = err.status === undefined ? "" : `, HTTP ${err.status}`;
@@ -64,19 +97,22 @@ function mapError(err: unknown, slug: string, step: string, hint: RateLimitHint)
         error: new RateLimitError(`Linear rate limit for ${where}${wait}`),
         retryable: true,
         rateLimited: true,
+        tokenRejected: false,
       };
     }
     if (type === LinearErrorType.AuthenticationError || type === LinearErrorType.Forbidden) {
       return {
-        error: new AuthError(`Linear rejected the key for ${where} (${type}${status})`),
+        error: new AuthError(`Linear rejected the app token for ${where} (${type}${status})`),
         retryable: false,
         rateLimited: false,
+        tokenRejected: type === LinearErrorType.AuthenticationError,
       };
     }
     return {
       error: new LinearError(`Linear failed for ${where} (${type}${status})`),
       retryable: RETRYABLE_TYPES.has(type),
       rateLimited: false,
+      tokenRejected: false,
     };
   }
   // Not an SDK error: fetch could not reach Linear (network down, DNS, reset). Safe to retry.
@@ -85,6 +121,7 @@ function mapError(err: unknown, slug: string, step: string, hint: RateLimitHint)
     error: new LinearError(`Linear could not be reached for ${where} (${kind})`),
     retryable: true,
     rateLimited: false,
+    tokenRejected: false,
   };
 }
 
@@ -102,23 +139,97 @@ export function createLinearPorts(
   const ports = new Map<string, LinearPort>();
 
   function build(slug: string): LinearPort {
-    const apiKey = registry.apiKey(slug); // ConfigError when unknown or missing (R2)
+    // ConfigError when the workspace is unknown or its app id or secret is missing (R2).
+    const credentials = registry.appCredentials(slug);
+    const { clientIdEnv, clientSecretEnv } = registry.get(slug);
     let hint: RateLimitHint = {};
+    let token: { value: string; expiresAtMs: number } | undefined;
+    let pendingToken: Promise<string> | undefined;
+
+    async function requestToken(): Promise<string> {
+      const where = `workspace "${slug}" during token`;
+      const body = new URLSearchParams({
+        grant_type: "client_credentials",
+        scope: APP_SCOPE,
+        client_id: credentials.clientId,
+        client_secret: credentials.clientSecret,
+      });
+      let response: Response;
+      try {
+        response = await baseFetch(LINEAR_TOKEN_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            Accept: "application/json",
+          },
+          body,
+        });
+      } catch (err) {
+        const kind = err instanceof Error ? err.name : "unknown";
+        throw retryable(new LinearError(`Linear could not be reached for ${where} (${kind})`));
+      }
+      const reply: unknown = await response.json().catch(() => undefined);
+      if (response.status === 429) {
+        hint = readRateLimitHeaders((name) => response.headers.get(name));
+        throw retryable(new RateLimitError(`Linear rate limit for ${where}`));
+      }
+      if (response.status >= 500) {
+        throw retryable(new LinearError(`Linear failed for ${where} (HTTP ${response.status})`));
+      }
+      if (!response.ok) {
+        const description = TokenErrorReply.safeParse(reply).data?.error_description ?? "";
+        if (description.includes("client_credentials")) {
+          throw new AuthError(
+            `Client credentials is off for the Workspace Router app in ${where}; turn it on in Linear (Settings, API, OAuth applications)`,
+          );
+        }
+        throw new AuthError(
+          `Linear rejected the app credentials for ${where} (HTTP ${response.status}); check ${clientIdEnv} and ${clientSecretEnv}`,
+        );
+      }
+      const parsed = TokenReply.safeParse(reply);
+      if (!parsed.success) {
+        throw new LinearError(`Linear sent an unexpected token reply for ${where}`);
+      }
+      token = {
+        value: parsed.data.access_token,
+        expiresAtMs: now() + parsed.data.expires_in * 1000,
+      };
+      return token.value;
+    }
+
+    function currentToken(): Promise<string> {
+      if (token && token.expiresAtMs - now() > TOKEN_RENEW_BEFORE_MS) {
+        return Promise.resolve(token.value);
+      }
+      // Parallel calls share one token request.
+      pendingToken ??= requestToken().finally(() => {
+        pendingToken = undefined;
+      });
+      return pendingToken;
+    }
 
     const trackedFetch = async (url: string, init: RequestInit): Promise<Response> => {
       const response = await baseFetch(url, init);
       hint = readRateLimitHeaders((name) => response.headers.get(name));
       return response;
     };
-    // LinearClient applies the key through its own fetch, so a custom fetch would drop the key.
-    // The GraphQL client takes a custom fetch; the key goes in the header the same way the SDK
-    // sends a personal API key (raw key, no "Bearer").
+    // The token goes in each request's header; the client itself holds no secret.
     const client = new LinearGraphQLClient(LINEAR_API_URL, {
-      headers: { Authorization: apiKey, "User-Agent": "linear-router" },
+      headers: { "User-Agent": "linear-router" },
       fetch: trackedFetch,
     });
 
+    async function graphql(query: string): Promise<unknown> {
+      const accessToken = await currentToken();
+      const response = await client.rawRequest(query, undefined, {
+        Authorization: `Bearer ${accessToken}`,
+      });
+      return response.data;
+    }
+
     async function run<T>(step: string, op: () => Promise<T>): Promise<T> {
+      let renewed = false;
       for (let attempt = 1; ; attempt++) {
         const before = preRequestDelayMs(hint, now(), policy);
         if (before === null) {
@@ -131,6 +242,12 @@ export function createLinearPorts(
           return await op();
         } catch (err) {
           const mapped = mapError(err, slug, step, hint);
+          if (mapped.tokenRejected && !renewed && attempt < policy.maxAttempts) {
+            // The token may be revoked before it expires: get a new one once, then try again.
+            renewed = true;
+            token = undefined;
+            continue;
+          }
           if (!mapped.retryable || attempt >= policy.maxAttempts) throw mapped.error;
           const wait = retryDelayMs(attempt, mapped.rateLimited ? hint : {}, now(), policy, random);
           if (wait === null) throw mapped.error;
@@ -142,8 +259,7 @@ export function createLinearPorts(
     return {
       viewer: () =>
         run("viewer", async (): Promise<LinearViewer> => {
-          const response = await client.rawRequest(VIEWER_QUERY);
-          const parsed = ViewerData.safeParse(response.data);
+          const parsed = ViewerData.safeParse(await graphql(VIEWER_QUERY));
           if (!parsed.success) {
             throw new LinearError(`Linear sent an unexpected viewer reply for workspace "${slug}"`);
           }
@@ -151,6 +267,7 @@ export function createLinearPorts(
           return {
             userId: viewer.id,
             userName: viewer.name,
+            isApp: viewer.app === true,
             organizationId: organization.id,
             organizationName: organization.name,
             urlKey: organization.urlKey,

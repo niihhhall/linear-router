@@ -9,6 +9,8 @@
 export interface LinearViewer {
   userId: string;
   userName: string;
+  /** True when the router acts as the OAuth app, not as a person. */
+  isApp: boolean;
   organizationId: string;
   organizationName: string;
   urlKey: string;
