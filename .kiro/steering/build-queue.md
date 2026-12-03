@@ -14,6 +14,14 @@ Reminder for every session: the operator chose Option 2 (build our own sync) on 
 - Fast plan (operator "go", 2026-12-03): Wave 1 shared groundwork (conflict rule, two-way echo guard, worker job-type registry, reserved migration numbers), then Wave 2 runs 4 lanes in parallel worktrees: lane 1 T11 then T12; lane 2 T22, T23; lane 3 T13, T14, T15; lane 4 T18, T17, T20, T21, then T16. Lanes land on `main` one at a time after rebase and green checks. Wave 3: one combined real test in Especia (2 to 3 planned runs, max 5 issues each, operator yes first). Wave 4: T19.
 - Defaults taken because "go" came without answers (change any time): test mode allows hub writes only inside a hub project named `Router Test`; alerts go to the generic `ALERT_WEBHOOK_URL` (destination still open); the T16 cron service is described in `render.yaml` but not created until operator yes; the late-internal privacy behavior stays as is (copy closed, not blanked) until the operator decides.
 - Lanes do not edit `build.md`, `build-queue.md` or `README.md`; the orchestrator updates them. Lanes make no Linear writes in tests and no Render changes.
+- Operator 2026-12-03: "do this without workflow". The agent does the work directly in this session, one step and one commit at a time, no workflows, unless he asks again.
+- WAVE 1 DONE 2026-12-03 (commits `2f88c83` to `514644d`, CI green, live on Render, 355 tests):
+  - `src/domain/conflict.ts`: `resolveFields(hub, client)`, newest `updatedAt` wins per field, equal time hub wins, conflict note without values.
+  - `src/domain/echo.ts`: `isRouterActor`, `matchesLastWrite(last, side, hash)`, `echoReason`.
+  - `src/workers/job-handlers.ts` plus `src/workers/handlers/index.ts`: a new job type is one module plus one import and one list line in its lane section (`kind: "webhook"`, `type`, `side`, `handle`). The worker skips the router's own actor on both sides before any handler.
+  - Test mode: `registry.assertWriteAllowed(slug, { hubProjectName })` allows hub writes only in `Router Test`; `src/services/linear.ts` checks it again right before every hub write.
+  - Migration numbers reserved in `db/migrations/README.md`: 0002 lane 1, 0003 lane 2, 0004 lane 3, 0005 lane 4.
+- Next: Wave 2 lanes, done one after another in this session (lane 1 T11 first).
 - Git-ignored helpers in `.agents/`: `render-job.mts` (runs a command as a Render one-off job on `router-worker`), `router-logs.mts` (prints router events since a time), `render-ids.json`.
 - Then Phase 2: T11 sync back, T12 project details and milestones, T22 documents, T23 cycles. The open test mode decision for T11 is under Housekeeping.
 - No real write to Linear has happened yet. Every write so far ran against a fake Linear in tests.
