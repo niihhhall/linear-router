@@ -6,7 +6,11 @@
  * An unknown workspace is ConfigError.
  */
 
+import type { ConflictNote, Side } from "../domain/conflict.js";
 import type { ErrorCode } from "../domain/errors.js";
+
+export type { ConflictNote, Side } from "../domain/conflict.js";
+
 import type { WorkspaceRole } from "../domain/registry.js";
 
 export interface WorkspaceRecord {
@@ -79,8 +83,6 @@ export type EntityKind =
   | "document"
   | "cycle";
 
-export type Side = "hub" | "client";
-
 export interface EntityMapping {
   linkId: string;
   entity: EntityKind;
@@ -93,14 +95,6 @@ export interface EntityMapping {
 }
 
 export type LogResult = "ok" | "skipped" | "failed" | "conflict";
-
-/** Field names and timestamps only, never content (tech rule 8). */
-export interface ConflictNote {
-  fields: string[];
-  hubUpdatedAt: string;
-  clientUpdatedAt: string;
-  winner: Side;
-}
 
 export interface SyncLogEntry {
   jobId?: string | null;
