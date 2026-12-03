@@ -3,7 +3,7 @@
 Last updated: 2026-12-03.
 
 ## What we build now
-T01 repo scaffold (PR 1), T02 registry (PR 2) and T03 Linear service (PR 3) are done. The router reads the workspace list and safety limits, fails closed on a missing workspace or key, and talks to Linear per workspace with rate limit back off. The router now acts as the Linear OAuth app `Workspace Router` in each workspace (MARKEYE-197, PR 4), so its writes never look like the operator. T04 database (PR 5) is done: tables for workspaces, links, matching ids, jobs and the sync log, with database rules for R4 and R7. Next code task: T05 webhook intake. From now on code goes straight to `main` (operator rule 2026-12-03), with all checks run first.
+T01 repo scaffold (PR 1), T02 registry (PR 2) and T03 Linear service (PR 3) are done. The router reads the workspace list and safety limits, fails closed on a missing workspace or key, and talks to Linear per workspace with rate limit back off. The router now acts as the Linear OAuth app `Workspace Router` in each workspace (MARKEYE-197, PR 4), so its writes never look like the operator. T04 database (PR 5) is done: tables for workspaces, links, matching ids, jobs and the sync log, with database rules for R4 and R7. T05 webhook intake (commit `a74054b`) is done: `POST /webhooks/linear/:workspace` checks the Linear signature and the 60 second window, stores one job per delivery and answers at once; `GET /healthz`; at start the router records each workspace and its app user. Next code task: T06 link. Code goes straight to `main` (operator rule 2026-12-03), with all checks run first.
 
 ## What it does (plain words)
 1. You work in Markeye as usual.
@@ -32,6 +32,8 @@ T01 repo scaffold (PR 1), T02 registry (PR 2) and T03 Linear service (PR 3) are 
 - Done: OAuth app check (2026-12-03): both apps give a 30 day token, viewer is `Workspace Router`.
 - Done: MARKEYE-197 unit tests (14 more, 118 total): app token request, reuse, renew before expiry and after a 401, shared request for parallel calls, token errors with fix hints, no secret or token in errors. `pnpm test:live` passed (both workspaces act as the app). CI green on main at `9aa2118`.
 - Done: T04 tests: store contract (workspaces, job queue with dedupe, claim, retry, lease, links with R7, entity map, sync log) on memory locally and on Postgres 17 in CI; migration rules. 150 tests locally, plus 25 Postgres tests in CI. CI green on main at `b0c6d94`.
+- Done: T05 tests (36 more, 187 total locally): webhook signature and replay window, intake answers for every case, logs without content, HTTP route over raw bytes, health check, workspace bootstrap. CI green on main at `a74054b`.
+- Left for T05: a real Linear webhook end to end, after T09 gives a public URL.
 - Left: unit tests per action (from T01), sandbox test T10 (max 5 issues), two-way test after T11, MCP test after T13.
 
 ## Ideas to add later
