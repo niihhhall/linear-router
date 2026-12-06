@@ -112,6 +112,15 @@ describe("syncIssueOut (R8, R10, R11)", () => {
     expect(create?.kind === "createIssue" && create.input.labelIds).toEqual(["l-bug"]);
     const rows = await store.listLog({ linkId: link.id });
     expect(rows.some((r) => r.step === "skip.label.not_allowed")).toBe(true);
+
+    // A client admin creates the missing label later: the next sync adds it to the copy.
+    const added = await linear
+      .forWorkspace("acme")
+      .createIssueLabel({ teamId: "t-acme", name: "Frontend" });
+    linear.writes.length = 0;
+    expect(await run()).toMatchObject({ outcome: "updated" });
+    const update = linear.writes.find((w) => w.kind === "updateIssue");
+    expect(update?.kind === "updateIssue" && update.input.labelIds).toEqual(["l-bug", added.id]);
   });
 
   it("creates the mirror in the client project with mapped fields and missing labels", async () => {

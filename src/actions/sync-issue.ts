@@ -27,6 +27,7 @@ import {
   type HubIssue,
   type MappedIssue,
   mapIssue,
+  mappedHash,
   pickState,
 } from "../domain/mapping.js";
 import type { Registry } from "../domain/registry.js";
@@ -267,7 +268,7 @@ async function syncIssueOutCore(input: SyncIssueInput, deps: SyncDeps): Promise<
       }
     }
     await checkCaps(c, mapped.missingLabels.length + 1);
-    const labelIds = await createMissingLabels(c, mapped);
+    const { labelIds, hash: writtenHash } = await createMissingLabels(c, mapped);
     const created = await c.clientPort.createIssue({
       ...mapped.write,
       labelIds,
@@ -280,7 +281,7 @@ async function syncIssueOutCore(input: SyncIssueInput, deps: SyncDeps): Promise<
       entity: "issue",
       hubId: issue.id,
       clientId: created.id,
-      lastHash: mapped.hash,
+      lastHash: writtenHash,
       lastWrittenAt: c.now(),
       lastWrittenSide: "client",
       lastFields: snapshotOf(issueFields(issue), writtenClientFields(issue, mapped, ctx, null)),
@@ -399,12 +400,15 @@ async function clientCycleFor(c: Ctx, issue: HubIssue): Promise<string | null | 
  * answers Forbidden, an AuthError here): then the issue is copied without the missing labels,
  * instead of failing the whole copy. The skip is logged with a count, never the label names.
  */
-async function createMissingLabels(c: Ctx, mapped: MappedIssue): Promise<string[]> {
+async function createMissingLabels(
+  c: Ctx,
+  mapped: MappedIssue,
+): Promise<{ labelIds: string[]; hash: string }> {
   const labelIds = [...mapped.write.labelIds];
-  let skipped = 0;
+  const unapplied: string[] = [];
   for (const name of mapped.missingLabels) {
-    if (skipped > 0) {
-      skipped += 1; // the team forbids label creation: do not ask again for the next ones
+    if (unapplied.length > 0) {
+      unapplied.push(name); // the team forbids label creation: do not ask again for the next ones
       continue;
     }
     try {
@@ -413,9 +417,12 @@ async function createMissingLabels(c: Ctx, mapped: MappedIssue): Promise<string[
       await logWrite(c, "write.label.create");
     } catch (err) {
       if (!(err instanceof AuthError)) throw err;
-      skipped += 1;
+      unapplied.push(name);
     }
   }
+  const skipped = unapplied.length;
+  // The copy lacks these labels: its saved hash says so, so it is written again later.
+  const hash = skipped > 0 ? mappedHash(mapped, unapplied) : mapped.hash;
   if (skipped > 0) {
     await c.deps.store.appendLog({
       jobId: c.jobId,
@@ -430,7 +437,7 @@ async function createMissingLabels(c: Ctx, mapped: MappedIssue): Promise<string[
       skipped,
     });
   }
-  return labelIds;
+  return { labelIds, hash };
 }
 
 const snapshotOf = (hub: IssueFields, client: IssueFields): Record<string, unknown> =>
@@ -559,9 +566,14 @@ async function reconcile(
   if (writeHub) await assertHubWrite(c);
   await checkCaps(c, planned);
 
+  // The hash of what the copy holds. Labels are written only on the way out; otherwise the copy is
+  // known to match only when it already did.
+  let writtenHash: string | null = mapping.lastHash === mapped.hash ? mapped.hash : null;
   if (writeClient) {
     if (hubOwned) {
-      input.labelIds = await createMissingLabels(c, mapped);
+      const labelled = await createMissingLabels(c, mapped);
+      input.labelIds = labelled.labelIds;
+      writtenHash = labelled.hash;
       input.assigneeId = mapped.write.assigneeId;
       input.parentId = mapped.write.parentId;
       if (mapped.write.cycleId !== undefined) input.cycleId = mapped.write.cycleId;
@@ -598,7 +610,7 @@ async function reconcile(
     // After a hub write the hub content changed, and a copy whose description is not what the hub
     // would write (a client edit on its way back) is not up to date: the next way out compares
     // fields again instead of skipping on the hash.
-    lastHash: writeHub || clientAfter.description !== mapped.write.description ? null : mapped.hash,
+    lastHash: writeHub || clientAfter.description !== mapped.write.description ? null : writtenHash,
     lastWrittenAt: c.now(),
     lastWrittenSide: writeClient ? "client" : "hub",
     lastFields: snapshotOf(hubAfter, clientAfter),

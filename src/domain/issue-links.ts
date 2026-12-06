@@ -16,8 +16,9 @@
  * Version of the copied text rules. It is part of the content hashes of copies, so raising it
  * makes the next resync or catch-up rewrite copies of unchanged items once.
  * 2: link titles and plain ids (2026-12-06).
+ * 3: labels the client team lacked are added once they exist (2026-12-06).
  */
-export const TEXT_RULES = 2;
+export const TEXT_RULES = 3;
 
 /** The copy of a linked issue. With its title the link gets a slug, like links Linear makes. */
 export interface IssueRef {

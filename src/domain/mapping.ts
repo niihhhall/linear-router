@@ -79,6 +79,8 @@ export interface MappedIssue {
   write: IssueWrite;
   /** Label names to create in the client team first; their ids then join `labelIds`. */
   missingLabels: string[];
+  /** Every label name the copy should carry (internal and `client:` labels left out). */
+  labelNames: string[];
   /** SHA-256 of the result, for change detection and the echo guard (R13). */
   hash: string;
 }
@@ -148,7 +150,22 @@ export function mapIssue(
   if (ctx.usesEstimates) write.estimate = issue.estimate;
   if (options.cycleClientId !== undefined) write.cycleId = options.cycleClientId;
 
-  const hash = createHash("sha256")
+  const mapped = { write, missingLabels, labelNames: wanted, hash: "" };
+  mapped.hash = mappedHash(mapped, []);
+  return mapped;
+}
+
+/**
+ * The content hash of a copy. `unapplied` names the wanted labels the copy still lacks because
+ * the client team forbids label creation: then the saved hash differs from the next run's, so the
+ * copy is written again (and gets the label once it exists) instead of being skipped as up to date.
+ */
+export function mappedHash(
+  mapped: Pick<MappedIssue, "write" | "labelNames">,
+  unapplied: readonly string[],
+): string {
+  const { write } = mapped;
+  return createHash("sha256")
     .update(
       JSON.stringify({
         rules: TEXT_RULES,
@@ -159,12 +176,13 @@ export function mapIssue(
         estimate: write.estimate ?? null,
         dueDate: write.dueDate,
         stateId: write.stateId,
-        labels: wanted.map((n) => n.toLowerCase()).sort(),
+        labels: mapped.labelNames.map((n) => n.toLowerCase()).sort(),
+        ...(unapplied.length > 0
+          ? { unapplied: unapplied.map((n) => n.toLowerCase()).sort() }
+          : {}),
         assigneeId: write.assigneeId,
         parentId: write.parentId,
       }),
     )
     .digest("hex");
-
-  return { write, missingLabels, hash };
 }
