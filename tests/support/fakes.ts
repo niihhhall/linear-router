@@ -104,6 +104,8 @@ export function fakePorts(viewers: Record<string, LinearViewer | Error>): Linear
         listIssueLinks: unused,
         findIssueByIdentifier: unused,
         createIssueLink: unused,
+        listIssueRelations: unused,
+        createIssueRelation: unused,
       };
     },
   };

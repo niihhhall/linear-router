@@ -176,6 +176,33 @@ function toProjectUpdate(n: z.infer<typeof ProjectUpdateNode>): LinearProjectUpd
 const TEAM_CYCLES =
   "query RouterTeamCycles($id: ID!) { teams(filter: { id: { eq: $id } }, first: 1) { nodes { cyclesEnabled } } cycles(filter: { team: { id: { eq: $id } } }, first: 250) { nodes { id name number startsAt endsAt } } }";
 
+// Issue relations, both directions (blocks, related, duplicate, similar).
+const ISSUE_RELATIONS =
+  "query RouterIssueRelations($id: ID!) { issues(filter: { id: { eq: $id } }, includeArchived: true, first: 1) { nodes { relations(first: 50) { nodes { type issue { id } relatedIssue { id } } } inverseRelations(first: 50) { nodes { type issue { id } relatedIssue { id } } } } } }";
+const RELATION_CREATE =
+  "mutation RouterRelationCreate($input: IssueRelationCreateInput!) { issueRelationCreate(input: $input) { success issueRelation { id } } }";
+const RelationNode = z.object({
+  type: z.string(),
+  issue: z.object({ id: z.string() }).nullable(),
+  relatedIssue: z.object({ id: z.string() }).nullable(),
+});
+const IssueRelationsData = z.object({
+  issues: z.object({
+    nodes: z.array(
+      z.object({
+        relations: z.object({ nodes: z.array(RelationNode) }),
+        inverseRelations: z.object({ nodes: z.array(RelationNode) }),
+      }),
+    ),
+  }),
+});
+const RelationCreateData = z.object({
+  issueRelationCreate: z.object({
+    success: z.boolean(),
+    issueRelation: z.object({ id: z.string() }).nullable(),
+  }),
+});
+
 const ISSUE_BY_IDENT =
   "query RouterIssueByIdent($key: String!, $n: Float!) { issues(filter: { team: { key: { eq: $key } }, number: { eq: $n } }, includeArchived: true, first: 1) { nodes { id identifier } } }";
 const IssueByIdentData = z.object({
@@ -1163,6 +1190,42 @@ export function createLinearPorts(
           );
           return r.issues.nodes[0] ?? null;
         }),
+
+      listIssueRelations: (issueId) =>
+        run("issue.relations", async () => {
+          const n = read(
+            IssueRelationsData,
+            await graphql(ISSUE_RELATIONS, { id: issueId }),
+            "issue.relations",
+          ).issues.nodes[0];
+          if (!n) return [];
+          return [...n.relations.nodes, ...n.inverseRelations.nodes].flatMap((r) =>
+            r.issue && r.relatedIssue
+              ? [{ type: r.type, issueId: r.issue.id, relatedIssueId: r.relatedIssue.id }]
+              : [],
+          );
+        }),
+
+      createIssueRelation: async (input) => {
+        await assertWrite(async () => [
+          await issueProject(input.issueId),
+          await issueProject(input.relatedIssueId),
+        ]);
+        return run(
+          "issue.relation.create",
+          async () => {
+            const r = read(
+              RelationCreateData,
+              await graphql(RELATION_CREATE, { input }),
+              "issue.relation.create",
+            ).issueRelationCreate;
+            if (!r.success || !r.issueRelation)
+              throw new LinearError(`Linear did not create the relation in workspace "${slug}"`);
+            return { id: r.issueRelation.id };
+          },
+          { write: true },
+        );
+      },
 
       listIssueLinks: (issueId) =>
         run("issue.links", async () => {

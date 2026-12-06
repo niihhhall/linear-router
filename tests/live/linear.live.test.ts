@@ -78,6 +78,8 @@ describe("live: Linear viewer per workspace", () => {
       expect(issue && "cycle" in issue).toBe(true);
       expect(Array.isArray(await port.listIssueLinks(first.id))).toBe(true);
       expect(await port.listIssueLinks("00000000-0000-4000-8000-000000000000")).toEqual([]);
+      expect(Array.isArray(await port.listIssueRelations(first.id))).toBe(true);
+      expect(await port.listIssueRelations("00000000-0000-4000-8000-000000000000")).toEqual([]);
     }
     console.log(
       `markeye: project status ${details?.status.type}, ${details?.milestones.length} milestone(s)`,

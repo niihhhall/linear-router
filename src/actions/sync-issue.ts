@@ -31,6 +31,7 @@ import {
   pickState,
 } from "../domain/mapping.js";
 import type { Registry } from "../domain/registry.js";
+import { relationsToAdd } from "../domain/relations.js";
 import { assertNoDashes, cleanDashes } from "../domain/text.js";
 import {
   type IssueFields,
@@ -153,7 +154,9 @@ export async function syncIssueOut(input: SyncIssueInput, deps: SyncDeps): Promi
   const result = await syncIssueOutCore(input, deps);
   const shared = ["created", "updated", "unchanged"].includes(result.outcome);
   if (shared && result.clientIssueId) {
-    const added = await copyCommitLinks(input, result.clientIssueId, deps);
+    const added =
+      (await copyCommitLinks(input, result.clientIssueId, deps)) +
+      (await copyRelations(input, result.clientIssueId, deps));
     if (added > 0) {
       return {
         ...result,
@@ -199,6 +202,55 @@ async function copyCommitLinks(
     });
   }
   deps.log.info("sync.commit_links", { linkId: link.id, clientIssueId, added: add.length });
+  return add.length;
+}
+
+/**
+ * Relations (blocks, related, duplicate), Markeye to client only: a hub relation between two
+ * issues that both have a copy in this link is added to the copies, once (see domain/relations).
+ * One hub read per issue; the client is read only when there is something to copy.
+ */
+async function copyRelations(
+  input: SyncIssueInput,
+  clientIssueId: string,
+  deps: SyncDeps,
+): Promise<number> {
+  const link = await deps.store.getLink(input.linkId);
+  if (!link) return 0;
+  const hubRelations = await deps.ports
+    .forWorkspace(deps.registry.hub().slug)
+    .listIssueRelations(input.hubIssueId);
+  if (hubRelations.length === 0) return 0;
+  const clientIdOf = new Map<string, string | null>();
+  for (const r of hubRelations) {
+    for (const hubId of [r.issueId, r.relatedIssueId]) {
+      if (clientIdOf.has(hubId)) continue;
+      const m = await deps.store.findMappingByHubId(link.id, "issue", hubId);
+      // A canceled or closed mirror is no longer shared: no relations to it.
+      const live = m && m.lastHash !== CANCELED_HASH && m.lastHash !== HUB_CLOSED_HASH;
+      clientIdOf.set(hubId, live ? m.clientId : null);
+    }
+  }
+  if (relationsToAdd(hubRelations, clientIdOf, []).length === 0) return 0;
+  const clientPort = deps.ports.forWorkspace(link.clientSlug);
+  const add = relationsToAdd(
+    hubRelations,
+    clientIdOf,
+    await clientPort.listIssueRelations(clientIssueId),
+  );
+  if (add.length === 0) return 0;
+  const now = deps.now ?? (() => new Date());
+  await checkWriteCaps(deps.store, deps.guardrails, link.clientSlug, add.length, now());
+  for (const r of add) {
+    await clientPort.createIssueRelation(r);
+    await deps.store.appendLog({
+      jobId: input.jobId ?? null,
+      linkId: link.id,
+      step: "write.relation.create",
+      result: "ok",
+    });
+  }
+  deps.log.info("sync.relations", { linkId: link.id, clientIssueId, added: add.length });
   return add.length;
 }
 

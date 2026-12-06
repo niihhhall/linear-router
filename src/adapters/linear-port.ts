@@ -6,6 +6,7 @@
  */
 
 import type { ClientContext, HubIssue, IssueCycle, IssueWrite } from "../domain/mapping.js";
+import type { IssueRelation } from "../domain/relations.js";
 
 /** Who the router is in one workspace. `userId` is the router's own API user (echo guard, R13). */
 export interface LinearViewer {
@@ -120,6 +121,11 @@ export interface LinearPort {
   listIssueLinks(issueId: string): Promise<{ url: string; title: string }[]>;
   /** Write. Adds one link to an issue (T21). Follows test mode and the hub `Router Test` rule. */
   createIssueLink(input: { issueId: string; url: string; title: string }): Promise<{ id: string }>;
+
+  /** Relations (blocks, related, duplicate) on one issue, both directions, at most 50 each way. */
+  listIssueRelations(issueId: string): Promise<IssueRelation[]>;
+  /** Write. Adds one relation. Follows test mode and the hub `Router Test` rule. */
+  createIssueRelation(input: IssueRelation): Promise<{ id: string }>;
 }
 
 export interface ProjectStatus {
@@ -176,6 +182,8 @@ export interface LinearDocument {
   archivedAt: string | null;
   trashed: boolean;
 }
+
+export type { IssueRelation };
 
 /** Linear project update health. */
 export type ProjectHealth = "onTrack" | "atRisk" | "offTrack";

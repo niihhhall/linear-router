@@ -2,6 +2,7 @@
 
 import type {
   IssueCreateInput,
+  IssueRelation,
   IssueUpdateInput,
   LinearComment,
   LinearDocument,
@@ -38,6 +39,8 @@ export interface FakeWorkspace {
   statuses?: ProjectStatus[];
   /** Documents by id (T22). Writes change them, like Linear. */
   documents?: Record<string, LinearDocument>;
+  /** Issue relations of the workspace. Writes add to them. */
+  relations?: IssueRelation[];
   /** Project updates by id. Writes change them, like Linear. */
   projectUpdates?: Record<string, LinearProjectUpdate>;
   /** Cycles by team id (T23). */
@@ -80,6 +83,7 @@ export type FakeWrite =
       id: string;
       input: { body?: string; health?: ProjectHealth | null };
     }
+  | { slug: string; kind: "createIssueRelation"; input: IssueRelation; id: string }
   | {
       slug: string;
       kind: "createIssueLink";
@@ -267,6 +271,17 @@ export function fakeLinear(world: Record<string, FakeWorkspace>): FakeLinear {
       listTeamCycles: async (teamId) =>
         structuredClone(ws.cycles?.[teamId] ?? { cyclesEnabled: false, cycles: [] }),
       listIssueLinks: async (issueId) => structuredClone(ws.links?.[issueId] ?? []),
+      listIssueRelations: async (issueId) =>
+        structuredClone(
+          (ws.relations ?? []).filter((r) => r.issueId === issueId || r.relatedIssueId === issueId),
+        ),
+      createIssueRelation: async (input) => {
+        maybeFail("createIssueRelation");
+        const id = next(`${slug}-relation`);
+        writes.push({ slug, kind: "createIssueRelation", input: { ...input }, id });
+        ws.relations?.push({ ...input });
+        return { id };
+      },
       findIssueByIdentifier: async (identifier) => {
         const all = { ...(ws.fullIssues ?? {}) };
         const hit = Object.values(all).find(
