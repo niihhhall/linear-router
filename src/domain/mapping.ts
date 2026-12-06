@@ -10,6 +10,7 @@
 
 import { createHash } from "node:crypto";
 import { MappingError } from "./errors.js";
+import { TEXT_RULES } from "./issue-links.js";
 import { hasLabel } from "./link-plan.js";
 
 export interface HubIssue {
@@ -150,6 +151,7 @@ export function mapIssue(
   const hash = createHash("sha256")
     .update(
       JSON.stringify({
+        rules: TEXT_RULES,
         ...(write.cycleId !== undefined ? { cycleId: write.cycleId } : {}),
         title: write.title,
         description: write.description,

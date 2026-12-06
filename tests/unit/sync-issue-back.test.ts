@@ -197,6 +197,8 @@ describe("two way issue sync (T11, R12 to R14)", () => {
     await out();
     const again = linear.writes.find((x) => x.slug === "acme");
     expect(again?.kind === "updateIssue" && "description" in again.input).toBe(false);
+    // The copy is not what the hub would write, so the next way out must not skip on the hash.
+    expect((await store.findMappingByHubId(link.id, "issue", "hub-i1"))?.lastHash).toBeNull();
   });
 
   it("never overwrites a client edit that has not come back yet", async () => {

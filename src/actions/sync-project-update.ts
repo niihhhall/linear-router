@@ -15,6 +15,7 @@ import type { LinearProjectUpdate } from "../adapters/linear-port.js";
 import type { Link } from "../adapters/store-port.js";
 import { isInternalComment } from "../domain/comments.js";
 import { GuardrailError } from "../domain/errors.js";
+import { TEXT_RULES } from "../domain/issue-links.js";
 import {
   copiedUpdateBody,
   UPDATE_NOTE_PRIVATE,
@@ -45,12 +46,6 @@ export interface ProjectUpdateResult {
   outcome: ProjectUpdateOutcome;
   writes: number;
 }
-
-/**
- * Version of the copied text rules (Posted by line, issue link and id rewriting). Raise it when
- * those rules change, so the next resync or catch-up rewrites copies of unchanged updates.
- */
-export const TEXT_RULES = 2;
 
 /** How many of a project's newest updates the resync and the catch-up look at. */
 export const RECENT_UPDATES = 10;

@@ -595,8 +595,10 @@ async function reconcile(
   );
   await store.saveMapping({
     ...mapping,
-    // After a hub write the hub content changed: the next way out compares fields again.
-    lastHash: writeHub ? null : mapped.hash,
+    // After a hub write the hub content changed, and a copy whose description is not what the hub
+    // would write (a client edit on its way back) is not up to date: the next way out compares
+    // fields again instead of skipping on the hash.
+    lastHash: writeHub || clientAfter.description !== mapped.write.description ? null : mapped.hash,
     lastWrittenAt: c.now(),
     lastWrittenSide: writeClient ? "client" : "hub",
     lastFields: snapshotOf(hubAfter, clientAfter),
