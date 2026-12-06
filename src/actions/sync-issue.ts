@@ -493,8 +493,22 @@ async function reconcile(
   const plan = clientIssue
     ? planIssueSync(hubIssue, clientIssue, parseSnapshot(mapping.lastFields), source)
     : null;
-  const toClient: readonly TwoWayField[] = plan ? plan.writes.client : TWO_WAY_FIELDS;
+  let toClient: readonly TwoWayField[] = plan ? plan.writes.client : TWO_WAY_FIELDS;
   const toHub: readonly TwoWayField[] = plan && clientIssue ? plan.writes.hub : [];
+  // The copied text rules changed (issue links and ids): refresh a copy's description that the
+  // client did not edit, even when the hub text did not change.
+  const snap = parseSnapshot(mapping.lastFields);
+  if (
+    source === "hub" &&
+    clientIssue &&
+    snap &&
+    !toClient.includes("description") &&
+    !toHub.includes("description") &&
+    clientIssue.description === snap.client.description &&
+    mapped.write.description !== clientIssue.description
+  ) {
+    toClient = [...toClient, "description"];
+  }
 
   const hubOwned = source === "hub";
   const input: IssueUpdateInput = clientInput(mapped, toClient, ctx);

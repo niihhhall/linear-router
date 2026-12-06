@@ -171,6 +171,34 @@ describe("two way issue sync (T11, R12 to R14)", () => {
     expect(linear.writes).toEqual([]);
   });
 
+  it("refreshes a description copied under older text rules, unless the client edited it", async () => {
+    const m = await store.findMappingByHubId(link.id, "issue", "hub-i1");
+    if (!m) throw new Error("test: no mapping");
+    const snap = m.lastFields as { hub: Record<string, unknown>; client: Record<string, unknown> };
+    hub({ description: "Blocks ESP-1" });
+    client({ description: "Blocks ESP-1 (old rules)" });
+    const old = {
+      ...m,
+      lastHash: "old",
+      lastFields: {
+        hub: { ...snap.hub, description: "Blocks ESP-1" },
+        client: { ...snap.client, description: "Blocks ESP-1 (old rules)" },
+      },
+    };
+    await store.saveMapping(old);
+    expect(await out()).toMatchObject({ outcome: "updated", writes: 1 });
+    const w = linear.writes.find((x) => x.slug === "acme");
+    expect(w?.kind === "updateIssue" && w.input.description).toBe("Blocks ESP-1");
+
+    // A client edit of the description is not overwritten: it goes back to the hub instead.
+    await store.saveMapping(old);
+    client({ description: "Client wrote this", updatedAt: T1 });
+    linear.writes.length = 0;
+    await out();
+    const again = linear.writes.find((x) => x.slug === "acme");
+    expect(again?.kind === "updateIssue" && "description" in again.input).toBe(false);
+  });
+
   it("never overwrites a client edit that has not come back yet", async () => {
     client({ title: "Client title", updatedAt: T1 });
     hub({ priority: 1, updatedAt: T2 });
