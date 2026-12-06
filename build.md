@@ -71,6 +71,7 @@ Last updated: 2026-12-06.
 - A crash between creating an issue in Linear and saving its match can make a duplicate on retry.
 - A sub-issue gets its parent link only when the parent was copied first.
 - Thread replies are copied as normal comments.
+- Especia does not let the router app create labels. A new Markeye label reaches Especia only after it exists there (an Especia admin creates it, or allows apps to create labels); the next sync of each issue then adds it. Issue relations (blocks, blocked by) are not copied.
 - Project updates go Markeye to client only; a client edit of a copied update stays in the client workspace. Comments on project updates are not copied.
 - Resync does not re-check comments: a comment copied under older text rules is refreshed only when it changes, or with a follow-up job.
 - Test mode blocks every write to Markeye; Phase 2 needs a rule for hub writes in tests.
