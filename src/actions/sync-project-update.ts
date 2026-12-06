@@ -46,6 +46,12 @@ export interface ProjectUpdateResult {
   writes: number;
 }
 
+/**
+ * Version of the copied text rules (Posted by line, issue link and id rewriting). Raise it when
+ * those rules change, so the next resync or catch-up rewrites copies of unchanged updates.
+ */
+export const TEXT_RULES = 2;
+
 /** How many of a project's newest updates the resync and the catch-up look at. */
 export const RECENT_UPDATES = 10;
 
@@ -126,14 +132,16 @@ async function syncOne(
     return done(internal ? "hidden" : "removed");
   }
 
-  const seen = mapping?.lastFields?.hubUpdatedAt;
-  if (mapping && seen === hub.updatedAt) return done("unchanged");
+  const seen = mapping?.lastFields;
+  if (mapping && seen?.hubUpdatedAt === hub.updatedAt && seen?.rules === TEXT_RULES) {
+    return done("unchanged");
+  }
   const body = copiedUpdateBody(
     hub.authorName,
     (await linkTextFor(hub.body, "hub", link, deps)) ?? "",
   );
   const hash = updateHash(body, hub.health);
-  const lastFields = { hubUpdatedAt: hub.updatedAt };
+  const lastFields = { hubUpdatedAt: hub.updatedAt, rules: TEXT_RULES };
 
   if (!mapping) {
     let createdId = "";

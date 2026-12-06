@@ -157,13 +157,26 @@ describe("project updates hub to client", () => {
       lastWrittenSide: "client",
     });
     Object.assign(hubUpdates.u1 ?? {}, {
-      body: "See [ESP-4](https://linear.app/markeye/issue/ESP-4/t01-repo-setup).",
+      body: "See [ESP-4](https://linear.app/markeye/issue/ESP-4/t01-repo-setup), then ESP-4 again.",
     });
     await run();
     const w = linear.writes[0];
     expect(w?.kind === "createProjectUpdate" && w.input.body).toBe(
-      "Posted by Nihal Mishra:\n\nSee [CLI-16](https://linear.app/acme/issue/CLI-16/t01-repo-setup).",
+      "Posted by Nihal Mishra:\n\nSee [CLI-16](https://linear.app/acme/issue/CLI-16/t01-repo-setup), then CLI-16 again.",
     );
+  });
+
+  it("rewrites a copy made under older text rules once, even when the update did not change", async () => {
+    await run();
+    const m = await store.findMappingByHubId(link.id, "project_update", "u1");
+    if (!m) throw new Error("test: no mapping");
+    await store.saveMapping({
+      ...m,
+      lastHash: "old",
+      lastFields: { hubUpdatedAt: hubUpdates.u1?.updatedAt },
+    });
+    expect(await run()).toEqual({ outcome: "updated", writes: 1 });
+    expect(await run()).toEqual({ outcome: "unchanged", writes: 0 });
   });
 
   it("never copies an internal update, and hides a shared one that turns internal", async () => {

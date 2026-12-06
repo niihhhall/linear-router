@@ -1,8 +1,10 @@
 /**
  * Rewrites issue links in text copied to the other side of a link (see `domain/issue-links.ts`).
  *
- * A link to an issue of the source workspace becomes a link to its copy when one exists, else the
- * plain identifier. Workspace url keys come from Linear once per process. Reads only.
+ * Links to source issues and plain source issue ids point to the copies (or become the id in code
+ * format when there is no copy). Each candidate id is looked up once in the source workspace; an
+ * id that is not a source issue is left alone. Workspace url keys come from Linear once per
+ * process. Reads only.
  */
 
 import type { Link, Side } from "../adapters/store-port.js";
@@ -31,7 +33,7 @@ export async function linkTextFor(
   link: Link,
   deps: SyncDeps,
 ): Promise<string | null> {
-  if (!text?.includes("linear.app/")) return text;
+  if (!text) return text;
   const hubSlug = deps.registry.hub().slug;
   const fromSlug = from === "hub" ? hubSlug : link.clientSlug;
   const toSlug = from === "hub" ? link.clientSlug : hubSlug;
@@ -44,11 +46,11 @@ export async function linkTextFor(
   const map = new Map<string, IssueRef | null>();
   for (const ident of idents) {
     const source = await fromPort.findIssueByIdentifier(ident);
-    const mapping = source
-      ? from === "hub"
+    if (!source) continue; // not an issue of the source workspace: leave the text alone
+    const mapping =
+      from === "hub"
         ? await deps.store.findMappingByHubId(link.id, "issue", source.id)
-        : await deps.store.findMappingByClientId(link.id, "issue", source.id)
-      : null;
+        : await deps.store.findMappingByClientId(link.id, "issue", source.id);
     const otherId = mapping ? (from === "hub" ? mapping.clientId : mapping.hubId) : null;
     const other = otherId ? await toPort.getIssue(otherId) : null;
     map.set(ident, other ? { identifier: other.identifier, title: other.title } : null);
