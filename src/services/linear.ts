@@ -17,6 +17,7 @@ import type {
   LinearPort,
   LinearPorts,
   LinearProject,
+  LinearProjectUpdate,
   LinearTeam,
   LinearViewer,
   ProjectDetails,
@@ -132,6 +133,46 @@ const DOCUMENT_CREATE =
   "mutation RouterDocumentCreate($input: DocumentCreateInput!) { documentCreate(input: $input) { success document { id } } }";
 const DOCUMENT_UPDATE =
   "mutation RouterDocumentUpdate($id: String!, $input: DocumentUpdateInput!) { documentUpdate(id: $id, input: $input) { success } }";
+// Project updates (the posts on a project's Activity tab), hub to client only.
+const UPDATE_FIELDS = "id body health updatedAt archivedAt project { id } user { name }";
+const PROJECT_UPDATE_BY_ID = `query RouterProjectUpdateGet($id: ID!) { projectUpdates(filter: { id: { eq: $id } }, includeArchived: true, first: 1) { nodes { ${UPDATE_FIELDS} } } }`;
+const PROJECT_UPDATES_OF = `query RouterProjectUpdates($id: ID!, $first: Int!) { projectUpdates(filter: { project: { id: { eq: $id } } }, orderBy: createdAt, first: $first) { nodes { ${UPDATE_FIELDS} } } }`;
+const PROJECT_UPDATE_CREATE =
+  "mutation RouterProjectUpdateCreate($input: ProjectUpdateCreateInput!) { projectUpdateCreate(input: $input) { success projectUpdate { id } } }";
+const PROJECT_UPDATE_EDIT =
+  "mutation RouterProjectUpdateEdit($id: String!, $input: ProjectUpdateUpdateInput!) { projectUpdateUpdate(id: $id, input: $input) { success } }";
+const Health = z.enum(["onTrack", "atRisk", "offTrack"]);
+const ProjectUpdateNode = z.object({
+  id: z.string(),
+  body: z.string(),
+  health: z.string().nullable(),
+  updatedAt: z.string(),
+  archivedAt: z.string().nullable(),
+  project: z.object({ id: z.string() }).nullable(),
+  user: z.object({ name: z.string() }).nullable(),
+});
+const ProjectUpdatesData = z.object({
+  projectUpdates: z.object({ nodes: z.array(ProjectUpdateNode) }),
+});
+const ProjectUpdateCreateData = z.object({
+  projectUpdateCreate: z.object({
+    success: z.boolean(),
+    projectUpdate: z.object({ id: z.string() }).nullable(),
+  }),
+});
+function toProjectUpdate(n: z.infer<typeof ProjectUpdateNode>): LinearProjectUpdate {
+  const health = Health.safeParse(n.health);
+  return {
+    id: n.id,
+    projectId: n.project?.id ?? "",
+    body: n.body,
+    health: health.success ? health.data : null,
+    authorName: n.user?.name ?? null,
+    updatedAt: n.updatedAt,
+    archivedAt: n.archivedAt,
+  };
+}
+
 const TEAM_CYCLES =
   "query RouterTeamCycles($id: ID!) { teams(filter: { id: { eq: $id } }, first: 1) { nodes { cyclesEnabled } } cycles(filter: { team: { id: { eq: $id } } }, first: 250) { nodes { id name number startsAt endsAt } } }";
 
@@ -1038,6 +1079,74 @@ export function createLinearPorts(
             );
             if (!r.documentUpdate?.success)
               throw new LinearError(`Linear did not update the document in workspace "${slug}"`);
+          },
+          { write: true },
+        );
+      },
+
+      getProjectUpdate: (updateId) =>
+        run("project_update.get", async () => {
+          const n = read(
+            ProjectUpdatesData,
+            await graphql(PROJECT_UPDATE_BY_ID, { id: updateId }),
+            "project_update.get",
+          ).projectUpdates.nodes[0];
+          return n ? toProjectUpdate(n) : null;
+        }),
+
+      listProjectUpdates: (projectId, first = 10) =>
+        run("project_update.list", async () => {
+          const nodes = read(
+            ProjectUpdatesData,
+            await graphql(PROJECT_UPDATES_OF, { id: projectId, first }),
+            "project_update.list",
+          ).projectUpdates.nodes.map(toProjectUpdate);
+          return nodes.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+        }),
+
+      createProjectUpdate: async (input) => {
+        await assertWrite(async () => [input.projectId]);
+        return run(
+          "project_update.create",
+          async () => {
+            const r = read(
+              ProjectUpdateCreateData,
+              await graphql(PROJECT_UPDATE_CREATE, {
+                input: {
+                  projectId: input.projectId,
+                  body: input.body,
+                  ...(input.health ? { health: input.health } : {}),
+                },
+              }),
+              "project_update.create",
+            ).projectUpdateCreate;
+            if (!r.success || !r.projectUpdate)
+              throw new LinearError(
+                `Linear did not create the project update in workspace "${slug}"`,
+              );
+            return { id: r.projectUpdate.id };
+          },
+          { write: true },
+        );
+      },
+
+      updateProjectUpdate: async (updateId, input) => {
+        await assertWrite(async () => [(await port.getProjectUpdate(updateId))?.projectId ?? null]);
+        const patch: Record<string, string> = {};
+        if (input.body !== undefined) patch.body = input.body;
+        if (input.health) patch.health = input.health;
+        await run(
+          "project_update.update",
+          async () => {
+            const r = read(
+              Success("projectUpdateUpdate"),
+              await graphql(PROJECT_UPDATE_EDIT, { id: updateId, input: patch }),
+              "project_update.update",
+            );
+            if (!r.projectUpdateUpdate?.success)
+              throw new LinearError(
+                `Linear did not update the project update in workspace "${slug}"`,
+              );
           },
           { write: true },
         );

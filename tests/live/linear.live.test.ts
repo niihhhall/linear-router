@@ -84,6 +84,21 @@ describe("live: Linear viewer per workspace", () => {
     );
   });
 
+  it("markeye: project updates read by project and by id", async () => {
+    const port = ports.forWorkspace("markeye");
+    const project = (await port.findProjectsByName("Especia Build Updates"))[0];
+    expect(project).toBeDefined();
+    if (!project) return;
+    const updates = await port.listProjectUpdates(project.id, 5);
+    const first = updates[0];
+    if (first) {
+      const again = await port.getProjectUpdate(first.id);
+      expect(again?.projectId).toBe(project.id);
+      expect(again?.authorName).toBeTruthy();
+    }
+    expect(await port.getProjectUpdate("00000000-0000-4000-8000-000000000000")).toBeNull();
+    console.log(`markeye: ${updates.length} project update(s) in Especia Build Updates`);
+  });
   it("each workspace opens a different organization", async () => {
     const ids = await Promise.all(
       registry.list().map(async (w) => (await ports.forWorkspace(w.slug).viewer()).organizationId),

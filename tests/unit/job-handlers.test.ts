@@ -57,5 +57,8 @@ describe("createJobHandlers", () => {
     }
     expect(handlers.webhook("Document", "hub")).toBeDefined();
     expect(handlers.webhook("Cycle", "hub")).toBeUndefined();
+    // Project updates go hub to client only.
+    expect(handlers.webhook("ProjectUpdate", "hub")).toBeDefined();
+    expect(handlers.webhook("ProjectUpdate", "client")).toBeUndefined();
   });
 });

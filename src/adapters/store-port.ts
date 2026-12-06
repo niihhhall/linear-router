@@ -82,7 +82,8 @@ export type EntityKind =
   | "state"
   | "document"
   | "cycle"
-  | "project";
+  | "project"
+  | "project_update";
 
 export interface EntityMapping {
   linkId: string;

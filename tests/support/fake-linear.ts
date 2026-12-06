@@ -9,10 +9,12 @@ import type {
   LinearPort,
   LinearPorts,
   LinearProject,
+  LinearProjectUpdate,
   LinearTeam,
   MilestoneCreateInput,
   MilestoneUpdateInput,
   ProjectDetails,
+  ProjectHealth,
   ProjectStatus,
   ProjectUpdateInput,
   TeamCycles,
@@ -36,6 +38,8 @@ export interface FakeWorkspace {
   statuses?: ProjectStatus[];
   /** Documents by id (T22). Writes change them, like Linear. */
   documents?: Record<string, LinearDocument>;
+  /** Project updates by id. Writes change them, like Linear. */
+  projectUpdates?: Record<string, LinearProjectUpdate>;
   /** Cycles by team id (T23). */
   cycles?: Record<string, TeamCycles>;
   /** Issue links (attachments) by issue id (T21). Writes add to them. */
@@ -63,6 +67,18 @@ export type FakeWrite =
       kind: "updateDocument";
       id: string;
       input: { title?: string; content?: string };
+    }
+  | {
+      slug: string;
+      kind: "createProjectUpdate";
+      input: { projectId: string; body: string; health: ProjectHealth | null };
+      id: string;
+    }
+  | {
+      slug: string;
+      kind: "updateProjectUpdate";
+      id: string;
+      input: { body?: string; health?: ProjectHealth | null };
     }
   | {
       slug: string;
@@ -216,6 +232,37 @@ export function fakeLinear(world: Record<string, FakeWorkspace>): FakeLinear {
         writes.push({ slug, kind: "updateDocument", id, input: { ...input } });
         const d = ws.documents?.[id];
         if (d) Object.assign(d, input);
+      },
+      getProjectUpdate: async (id) => structuredClone(ws.projectUpdates?.[id] ?? null),
+      listProjectUpdates: async (projectId, first = 10) =>
+        structuredClone(
+          Object.values(ws.projectUpdates ?? {})
+            .filter((u) => u.projectId === projectId)
+            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+            .slice(0, first),
+        ),
+      createProjectUpdate: async (input) => {
+        maybeFail("createProjectUpdate");
+        const id = next(`${slug}-update`);
+        writes.push({ slug, kind: "createProjectUpdate", input: { ...input }, id });
+        if (ws.projectUpdates) {
+          ws.projectUpdates[id] = {
+            id,
+            projectId: input.projectId,
+            body: input.body,
+            health: input.health,
+            authorName: "Workspace Router",
+            updatedAt: "2026-12-03T12:00:00.000Z",
+            archivedAt: null,
+          };
+        }
+        return { id };
+      },
+      updateProjectUpdate: async (id, input) => {
+        maybeFail("updateProjectUpdate");
+        writes.push({ slug, kind: "updateProjectUpdate", id, input: { ...input } });
+        const u = ws.projectUpdates?.[id];
+        if (u) Object.assign(u, input);
       },
       listTeamCycles: async (teamId) =>
         structuredClone(ws.cycles?.[teamId] ?? { cyclesEnabled: false, cycles: [] }),

@@ -374,7 +374,14 @@ const unlinkClientProject = define({
   },
 });
 
-const ENTITIES: EntityKind[] = ["issue", "comment", "milestone", "document", "project"];
+const ENTITIES: EntityKind[] = [
+  "issue",
+  "comment",
+  "milestone",
+  "document",
+  "project",
+  "project_update",
+];
 
 const syncStatus = define({
   name: "sync_status",

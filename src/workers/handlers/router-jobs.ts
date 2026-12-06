@@ -11,6 +11,7 @@ import { FOLLOW_UP_JOB, FollowUpPayload } from "../../actions/follow-up.js";
 import { syncCommentBack, syncCommentOut } from "../../actions/sync-comment.js";
 import { syncIssueBack, syncIssueOut } from "../../actions/sync-issue.js";
 import { SYNC_PROJECT_JOB, syncProject } from "../../actions/sync-project.js";
+import { syncRecentProjectUpdates } from "../../actions/sync-project-update.js";
 import {
   type Handled,
   type RouterJobSpec,
@@ -76,6 +77,8 @@ export const syncProjectJobHandler: RouterJobSpec = {
   handle: async ({ job, deps }) => {
     const p = readJobPayload(SyncProjectPayload, job.payload, job.type);
     const r = await syncProject({ linkId: p.linkId, source: "hub", jobId: job.id }, deps);
-    return done(`project_${r.outcome}`, r.writes);
+    // Resync and the catch-up also bring the newest project updates (hub to client).
+    const updateWrites = await syncRecentProjectUpdates(p.linkId, job.id, deps);
+    return done(`project_${r.outcome}`, r.writes + updateWrites);
   },
 };

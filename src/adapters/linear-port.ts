@@ -92,6 +92,21 @@ export interface LinearPort {
   }>;
   updateDocument(documentId: string, input: { title?: string; content?: string }): Promise<void>;
 
+  /** One project update (the posts on a project's Activity tab), archived included; null when deleted. */
+  getProjectUpdate(updateId: string): Promise<LinearProjectUpdate | null>;
+  /** The newest project updates of a project, newest first, at most `first` (default 10). */
+  listProjectUpdates(projectId: string, first?: number): Promise<LinearProjectUpdate[]>;
+  /** Writes below follow test mode and the hub `Router Test` rule (R19). */
+  createProjectUpdate(input: {
+    projectId: string;
+    body: string;
+    health: ProjectHealth | null;
+  }): Promise<{ id: string }>;
+  updateProjectUpdate(
+    updateId: string,
+    input: { body?: string; health?: ProjectHealth | null },
+  ): Promise<void>;
+
   /**
    * Whether the team uses cycles, and its cycles (T23). Read only: Linear makes cycles from the
    * team's cycle schedule (the API has no cycle create), and the router never changes them.
@@ -160,6 +175,19 @@ export interface LinearDocument {
   updatedAt: string;
   archivedAt: string | null;
   trashed: boolean;
+}
+
+/** Linear project update health. */
+export type ProjectHealth = "onTrack" | "atRisk" | "offTrack";
+
+export interface LinearProjectUpdate {
+  id: string;
+  projectId: string;
+  body: string;
+  health: ProjectHealth | null;
+  authorName: string | null;
+  updatedAt: string;
+  archivedAt: string | null;
 }
 
 export type LinearCycle = IssueCycle;
