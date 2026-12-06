@@ -1,6 +1,6 @@
 # Build status: Linear Workspace Router
 
-Last updated: 2026-12-03.
+Last updated: 2026-12-06.
 
 ## Where we are
 | Phase | Tasks | State |
@@ -28,7 +28,9 @@ Last updated: 2026-12-03.
 15. **Alerts** (T17): a job that fails for good sends one Slack message with the cause and a fix line (once `ALERT_WEBHOOK_URL` is set).
 16. **Add a client** (T18): `pnpm router:add-client --slug <slug>` checks and registers a new client workspace. Steps: `docs/add-client.md`.
 17. **Client GitHub copy and commit links** (T20, T21): your repo's `main` can be copied to the client's repo, and commit links on copied issues point at the client repo. Steps: `docs/github-mirror.md`.
-18. **Safety everywhere**: test mode (writes only to Especia, max 5 issues per link), 50 writes per job, 500 writes per hour per client workspace, echo guard, retries after 1, 5 and 15 minutes.
+18. **Project updates** (2026-12-06, operator ask): the posts on a project's Activity tab copy Markeye to client only, with their health and a `Posted by <name>:` line (Linear shows the router app as author). Edits update the copy; `[internal]` updates stay in Markeye; a deleted or newly internal update leaves a note in the copy. Webhook resource `ProjectUpdate` on Markeye; resync and the 15 minute catch-up look at the 10 newest updates.
+19. **Issue links and ids in copied text** (2026-12-06): links point at the copies with the copy's title in the address, so Linear shows the title; plain ids like `ESP-7` become the copy's id (in Especia, ESP-7 is another issue); ids with no copy go in code format so Linear does not link them. A text rules version in the content hash makes the next resync refresh old copies once, unless the client edited them.
+20. **Safety everywhere**: test mode (writes only to Especia, max 5 issues per link), 50 writes per job, 500 writes per hour per client workspace, echo guard, retries after 1, 5 and 15 minutes.
 
 ## What it does for the operator
 1. You work in Markeye as usual.
@@ -60,6 +62,7 @@ Last updated: 2026-12-03.
   - B marked `internal` later: the copy went to Canceled with a router note. Nothing was deleted.
   - Changes the router made in Especia came back as webhooks and were skipped (`client_side_later`, Phase 2 work); no loop.
   - Cleanup with operator yes: deleting A in Markeye made the router cancel its copy with a note, not delete it (no-delete rule, real run). Then all test items and both `Router Test` projects went to the Linear trash (30 days). No router errors. The link row `23165614` stays in the database pointing at the trashed projects (no unlink command until T14).
+- Real use, 2026-12-06 (test mode off, link `a0c6c303`): the operator's project update `Status 2026-12-06` had not reached Especia (project updates were not synced). After the fix: copied with health On track and `Posted by Nihal Mishra:`, its ids pointed at the Especia copies (ESP-4 to ESP-16, ESP-7 to ESP-14). Resync refreshed 33 issue descriptions: links show titles, ESP-8 now links ESP-15 (T02) instead of a plain `ESP-5`. One copied comment re-synced by a follow-up job (ids ESP-14, ESP-37, ESP-9, ESP-10 now ESP-17, ESP-40, ESP-12, ESP-7). Unit tests: 466 pass.
 - Not tested yet: two-way sync (Phase 2), MCP (Phase 3).
 
 ## Known limits
@@ -68,6 +71,8 @@ Last updated: 2026-12-03.
 - A crash between creating an issue in Linear and saving its match can make a duplicate on retry.
 - A sub-issue gets its parent link only when the parent was copied first.
 - Thread replies are copied as normal comments.
+- Project updates go Markeye to client only; a client edit of a copied update stays in the client workspace. Comments on project updates are not copied.
+- Resync does not re-check comments: a comment copied under older text rules is refreshed only when it changes, or with a follow-up job.
 - Test mode blocks every write to Markeye; Phase 2 needs a rule for hub writes in tests.
 
 ## Ideas to add later

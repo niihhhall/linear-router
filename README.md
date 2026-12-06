@@ -41,6 +41,8 @@
 - Link a project with a `client:<slug>` project label or the `router:link` command, always behind your confirmation.
 - Issue copy: title, description, state, priority, estimate, due date, labels, parent, and assignee when that person is a client member. A write happens only when something changed.
 - Comment copy with a `From <name>:` line. Comments starting with `[internal]` stay in Markeye.
+- Project update copy (the posts on a project's Activity tab), Markeye to client only, with its health and a `Posted by <name>:` line. Updates starting with `[internal]` stay in Markeye.
+- Issue links and issue ids in copied text point at the client's copies and show their titles, so `ESP-7` never opens the wrong issue.
 - Retries after 1, 5 and 15 minutes, with Linear rate limits respected.
 - Write caps: 50 writes per job and 500 per hour per client workspace.
 - Test mode: writes only to the test workspace, at most 5 issues per test run.
@@ -55,7 +57,7 @@
 | 3 | MCP router for Kiro (any workspace, link and resync tools) | Done 2026-12-03 |
 | 4 | Catch-up job, alerts, add-client command, client GitHub copy, first real client | Code done 2026-12-03; first real client next |
 
-In the first real test (2026-12-03), issues and comments from Markeye showed up in the Especia workspace in about 2 seconds, and internal items stayed in Markeye. Test mode is still on. Details: `build.md`.
+In the first real test (2026-12-03), issues and comments from Markeye showed up in the Especia workspace in about 2 seconds, and internal items stayed in Markeye. Since then the router runs for real on the Especia build (test mode off), and project updates copy across too (2026-12-06). Details: `build.md`.
 
 ## How it works
 1. You change an issue or comment in Markeye.
