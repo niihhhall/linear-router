@@ -8,8 +8,33 @@
  * `[ESP-4](https://linear.app/markeye/issue/ESP-4/slug)` and bare links are both handled.
  */
 
-/** Source identifier (for example `ESP-4`) to the copy's identifier, or null when it has no copy. */
-export type IdentifierMap = ReadonlyMap<string, string | null>;
+/** The copy of a linked issue. With its title the link gets a slug, like links Linear makes. */
+export interface IssueRef {
+  identifier: string;
+  title: string;
+}
+
+/** Source identifier (for example `ESP-4`) to its copy (identifier or ref), or null when it has no copy. */
+export type IdentifierMap = ReadonlyMap<string, string | IssueRef | null>;
+
+/** Linear style url slug of an issue title: `T27 GSTR-1, 2B` becomes `t27-gstr-1-2b`. */
+export function issueSlug(title: string): string {
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replace(/[\s-]+/g, "-");
+  return slug.slice(0, 80).replace(/^-+|-+$/g, "");
+}
+
+function copyUrl(toKey: string, copy: string | IssueRef): string {
+  if (typeof copy === "string") return `https://linear.app/${toKey}/issue/${copy}`;
+  const slug = issueSlug(copy.title);
+  const base = `https://linear.app/${toKey}/issue/${copy.identifier}`;
+  return slug ? `${base}/${slug}` : base;
+}
+
+const identOf = (copy: string | IssueRef) => (typeof copy === "string" ? copy : copy.identifier);
 
 const IDENT = "[A-Za-z][A-Za-z0-9]{0,9}-\\d+";
 
@@ -39,13 +64,13 @@ export function rewriteIssueLinks(
   let out = text.replace(md, (_all, label: string, ident: string) => {
     const copy = target(ident);
     if (!copy) return label;
-    const shown = label.toUpperCase() === ident.toUpperCase() ? copy : label;
-    return `[${shown}](https://linear.app/${toKey}/issue/${copy})`;
+    const shown = label.toUpperCase() === ident.toUpperCase() ? identOf(copy) : label;
+    return `[${shown}](${copyUrl(toKey, copy)})`;
   });
   const bare = new RegExp(url, "gi");
   out = out.replace(bare, (_all, ident: string) => {
     const copy = target(ident);
-    return copy ? `https://linear.app/${toKey}/issue/${copy}` : ident.toUpperCase();
+    return copy ? copyUrl(toKey, copy) : ident.toUpperCase();
   });
   return out;
 }

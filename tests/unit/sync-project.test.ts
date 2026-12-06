@@ -180,7 +180,7 @@ describe("project details and milestones both ways (T12, R15)", () => {
     await run("hub");
     const w = linear.writes.find((x) => x.kind === "updateProject");
     expect(w?.kind === "updateProject" && w.input.content).toBe(
-      "M1: [CLI-14](https://linear.app/acme/issue/CLI-14), ESP-9",
+      "M1: [CLI-14](https://linear.app/acme/issue/CLI-14/cli-14), ESP-9",
     );
     linear.writes.length = 0;
     expect(await run("hub")).toMatchObject({ outcome: "unchanged" });
@@ -203,7 +203,7 @@ describe("project details and milestones both ways (T12, R15)", () => {
     const refresh = linear.writes.find((x) => x.kind === "updateProject");
     expect(refresh?.kind === "updateProject" && refresh.input).toEqual({
       content:
-        "M1: [CLI-14](https://linear.app/acme/issue/CLI-14), [CLI-19](https://linear.app/acme/issue/CLI-19)",
+        "M1: [CLI-14](https://linear.app/acme/issue/CLI-14/cli-14), [CLI-19](https://linear.app/acme/issue/CLI-19/cli-14)",
     });
     linear.writes.length = 0;
     expect(await run("hub")).toMatchObject({ outcome: "unchanged" });

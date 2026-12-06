@@ -209,9 +209,9 @@ describe("MCP tools (T13, T14)", () => {
     expect(r.json).toMatchObject({ queuedIssues: 2, queuedProject: true });
     const types: string[] = [];
     for (
-      let job = await store.claimJob(new Date("2026-12-04T00:00:00.000Z"));
+      let job = await store.claimJob(new Date("2100-01-01T00:00:00.000Z"));
       job;
-      job = await store.claimJob(new Date("2026-12-04T00:00:00.000Z"))
+      job = await store.claimJob(new Date("2100-01-01T00:00:00.000Z"))
     ) {
       types.push(job.type);
     }

@@ -6,7 +6,12 @@
  */
 
 import type { Link, Side } from "../adapters/store-port.js";
-import { type IdentifierMap, linkedIdentifiers, rewriteIssueLinks } from "../domain/issue-links.js";
+import {
+  type IdentifierMap,
+  type IssueRef,
+  linkedIdentifiers,
+  rewriteIssueLinks,
+} from "../domain/issue-links.js";
 import type { SyncDeps } from "./sync-issue.js";
 
 const urlKeys = new Map<string, string>();
@@ -36,7 +41,7 @@ export async function linkTextFor(
   const toKey = await urlKeyOf(deps, toSlug);
   const fromPort = deps.ports.forWorkspace(fromSlug);
   const toPort = deps.ports.forWorkspace(toSlug);
-  const map = new Map<string, string | null>();
+  const map = new Map<string, IssueRef | null>();
   for (const ident of idents) {
     const source = await fromPort.findIssueByIdentifier(ident);
     const mapping = source
@@ -46,7 +51,7 @@ export async function linkTextFor(
       : null;
     const otherId = mapping ? (from === "hub" ? mapping.clientId : mapping.hubId) : null;
     const other = otherId ? await toPort.getIssue(otherId) : null;
-    map.set(ident, other?.identifier ?? null);
+    map.set(ident, other ? { identifier: other.identifier, title: other.title } : null);
   }
   return rewriteIssueLinks(text, fromKey, toKey, map as IdentifierMap);
 }
