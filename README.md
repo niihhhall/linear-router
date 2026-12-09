@@ -43,6 +43,7 @@
 - Comment copy with a `From <name>:` line. Comments starting with `[internal]` stay in Markeye.
 - Project update copy (the posts on a project's Activity tab), Markeye to client only, with its health and a `Posted by <name>:` line. Updates starting with `[internal]` stay in Markeye.
 - Issue links and issue ids in copied text point at the client's copies and show their titles, so `ESP-7` never opens the wrong issue.
+- Client dashboard in Notion, kept up to date in real time from Markeye: a plain summary on top and a work board like Linear's, with nothing marked `internal`.
 - Retries after 1, 5 and 15 minutes, with Linear rate limits respected.
 - Write caps: 50 writes per job and 500 per hour per client workspace.
 - Test mode: writes only to the test workspace, at most 5 issues per test run.
