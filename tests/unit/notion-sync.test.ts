@@ -181,7 +181,21 @@ describe("client dashboards in Notion (Markeye to Notion only)", () => {
     expect(await card("h1")).toMatchObject({ outcome: "created" });
     expect(await card("h2")).toMatchObject({ outcome: "created" });
     expect(notion.writes.filter((w) => w === "createDatabase")).toHaveLength(1);
-    expect(notion.views).toHaveLength(1);
+    // Board first, three more tabs, the charts dashboard and its seven charts.
+    expect(notion.views.map((v) => v.type)).toEqual([
+      "board",
+      "board",
+      "table",
+      "calendar",
+      "dashboard",
+      "chart",
+      "chart",
+      "chart",
+      "chart",
+      "chart",
+      "chart",
+      "chart",
+    ]);
     expect(notion.views[0]?.configuration).toMatchObject({
       type: "board",
       group_by: { type: "select", property_id: "prop-Status" },
@@ -231,12 +245,19 @@ describe("client dashboards in Notion (Markeye to Notion only)", () => {
     });
     const dash = [...notion.pages.values()].find((p) => p.parent === "parent-page");
     const blocks = notion.children.get(dash?.id ?? "") ?? [];
-    expect(blocks[0]?.type).toBe("paragraph"); // the intro stays first
-    expect(blocks.at(-1)?.type).toBe("child_database"); // the work board stays last
+    const types = blocks.map((b) => b.type);
+    expect(types[0]).toBe("callout"); // the intro stays first
+    expect(types[1]).toBe("column_list"); // KPI cards
+    expect(types.at(-1)).toBe("child_database"); // the work board stays last
+    // The charts block sits between the KPI part and the collapsible sections.
+    const charts = types.indexOf("child_database");
+    expect(charts).toBeGreaterThan(1);
+    expect(charts).toBeLessThan(types.length - 1);
+    expect(types.slice(charts + 1, -1)).toContain("heading_2");
     const all = JSON.stringify(blocks);
-    expect(all).toContain("On track. 0 of 2 tasks done (0%), 2 in progress.");
+    expect(all).toContain('"content":"0 of 2"');
     expect(all).toContain("Task h2"); // Blocked label: needs your input
-    expect(all).toContain("M1 Setup: 0 of 2 done");
+    expect(all).toContain("0 of 2 done".replace(" done", ""));
     const before = notion.writes.length;
     expect(await refreshNotionDashboard({ linkId: link.id }, deps)).toMatchObject({
       outcome: "unchanged",

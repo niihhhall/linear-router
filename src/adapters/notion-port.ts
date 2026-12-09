@@ -23,6 +23,12 @@ export interface NotionDatabase {
   propertyIds: Record<string, string>;
 }
 
+/** Where a new view goes: a tab on a database, a widget on a dashboard view, or a new linked database on a page. */
+export type NotionViewTarget =
+  | { databaseId: string; first?: boolean }
+  | { dashboardViewId: string }
+  | { pageId: string; afterBlockId?: string };
+
 export interface NotionPort {
   getPage(pageId: string): Promise<NotionPageInfo | null>;
   /** A page under a page (`parentPageId`) or a row in a database (`dataSourceId`). */
@@ -30,22 +36,32 @@ export interface NotionPort {
     parent: { pageId: string } | { dataSourceId: string };
     properties: NotionProperties;
     icon?: string;
+    coverUrl?: string;
     children?: NotionBlock[];
   }): Promise<{ id: string; url: string }>;
   updatePage(pageId: string, properties: NotionProperties): Promise<void>;
+  /** Sets the page icon (an emoji) and cover image. */
+  setPageLook(pageId: string, look: { icon?: string; coverUrl?: string }): Promise<void>;
   /** An inline database on a page, with one data source holding `properties` (the schema). */
   createDatabase(input: {
     parentPageId: string;
     title: string;
     properties: Record<string, unknown>;
   }): Promise<NotionDatabase>;
-  /** A view on a database, placed first in the view tabs. */
+  /** Property name to property id of a data source. */
+  getPropertyIds(dataSourceId: string): Promise<Record<string, string>>;
+  /**
+   * A view over a data source. A linked database view on a page returns the new database's id
+   * (the block on the page); the other targets return null there.
+   */
   createView(input: {
-    databaseId: string;
+    target: NotionViewTarget;
     dataSourceId: string;
     name: string;
-    configuration: Record<string, unknown>;
-  }): Promise<{ id: string }>;
+    type: string;
+    configuration?: Record<string, unknown>;
+    filter?: Record<string, unknown>;
+  }): Promise<{ id: string; databaseId: string | null }>;
   /** Direct children of a block or page: ids and block types. */
   listChildren(blockId: string): Promise<{ id: string; type: string }[]>;
   /** Appends blocks (any number; sent in batches of 100), after `after` when given. */

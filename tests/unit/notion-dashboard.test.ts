@@ -4,11 +4,14 @@ import {
   boardViewConfiguration,
   cardBody,
   cardProperties,
+  chartWidgets,
   clientSummary,
   columnOf,
   dashboardBlocks,
+  extraBoardTabs,
   plainDate,
   priorityName,
+  progressBar,
 } from "../../src/domain/notion-dashboard.js";
 
 const text = (blocks: Record<string, unknown>[]) => JSON.stringify(blocks);
@@ -97,9 +100,9 @@ describe("client dashboard rules (Notion)", () => {
       comments: [{ author: "Nihal Mishra", at: "2026-12-06T10:00:00.000Z", body: "Looks good" }],
       linearUrl: "https://linear.app/especia/issue/ESP-15/t02",
     });
-    expect(text(body)).toContain("Nihal Mishra, 6 Dec 2026");
-    expect(text(body)).toContain("Full technical detail in Linear");
-    const d = dashboardBlocks({
+    expect(text(body)).toContain("Nihal Mishra · 6 Dec 2026");
+    expect(text(body)).toContain("Open the full technical detail in Linear");
+    const { top, sections } = dashboardBlocks({
       title: "Especia",
       health: "onTrack",
       projectStatus: "In Progress",
@@ -111,12 +114,49 @@ describe("client dashboard rules (Notion)", () => {
       recent: [{ title: "T02", column: "Done", at: "2026-12-06T10:00:00.000Z" }],
       lastChange: "2026-12-09T10:00:00.000Z",
     });
-    const all = text(d);
-    expect(all).toContain(
-      "On track. 7 of 38 tasks done (18%), 2 in progress. Target date: 10 Dec 2026.",
+    expect(top[0]?.type).toBe("column_list"); // four KPI cards
+    const head = text(top);
+    expect(head).toContain('"content":"7 of 38"');
+    expect(head).toContain("Tasks done · 18%");
+    expect(head).toContain("10 Dec 2026");
+    expect(head).toContain("▰▰▰▰▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱ 18%");
+    const rest = text(sections);
+    // Every section is a collapsible heading.
+    const toggles = sections.filter(
+      (b) => (b.heading_2 as { is_toggleable?: boolean })?.is_toggleable,
     );
-    expect(all).toContain("Nothing is waiting on you right now.");
-    expect(all).toContain("M1 Setup: 3 of 4 done");
-    expect(all).not.toMatch(/[\u2013\u2014]/);
+    expect(toggles).toHaveLength(4);
+    expect(rest).toContain("Nothing is waiting on you right now.");
+    expect(rest).toContain('"type":"table"');
+    expect(rest).toContain("3 of 4");
+    expect(head + rest).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it("makes charts over the work board: numbers, a status donut, stages and priorities", () => {
+    const w = chartWidgets({ Status: "s", Stage: "g", Priority: "p", "Needs your input": "n" });
+    expect(w.map((x) => (x.configuration as { chart_type: string }).chart_type)).toEqual([
+      "number",
+      "number",
+      "number",
+      "number",
+      "donut",
+      "column",
+      "bar",
+    ]);
+    expect(w[4]?.configuration).toMatchObject({
+      x_axis: { property_id: "s" },
+      y_axis: { aggregator: "count" },
+    });
+    expect(w[5]?.configuration).toMatchObject({
+      x_axis: { property_id: "g" },
+      stack_by: { property_id: "s" },
+    });
+    expect(extraBoardTabs({ Name: "t", Stage: "g", Due: "d" }).map((t) => t.type)).toEqual([
+      "board",
+      "table",
+      "calendar",
+    ]);
+    expect(progressBar(1, 3)).toBe("▰▰▰▱▱▱▱▱▱▱ 33%");
+    expect(progressBar(0, 0)).toBe("▱▱▱▱▱▱▱▱▱▱ 0%");
   });
 });

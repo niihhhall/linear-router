@@ -13,7 +13,12 @@ export interface FakeNotion extends NotionPort {
   pages: Map<string, FakePage>;
   /** Children of a page or block, in order. */
   children: Map<string, { id: string; type: string; block: NotionBlock }[]>;
-  views: { databaseId: string; configuration: Record<string, unknown> }[];
+  views: {
+    databaseId: string;
+    name: string;
+    type: string;
+    configuration: Record<string, unknown>;
+  }[];
   /** Every write call, by name. */
   writes: string[];
 }
@@ -72,9 +77,33 @@ export function fakeNotion(): FakeNotion {
     },
     createView: async (input) => {
       writes.push("createView");
-      views.push({ databaseId: input.databaseId, configuration: input.configuration });
-      return { id: id("view") };
+      const t = input.target;
+      const where =
+        "databaseId" in t ? t.databaseId : "dashboardViewId" in t ? t.dashboardViewId : t.pageId;
+      views.push({
+        databaseId: where,
+        name: input.name,
+        type: input.type,
+        configuration: input.configuration ?? {},
+      });
+      if ("pageId" in t) {
+        const dbId = id("db");
+        const list = children.get(t.pageId) ?? [];
+        const at = t.afterBlockId ? list.findIndex((c) => c.id === t.afterBlockId) : -1;
+        list.splice(at >= 0 ? at + 1 : list.length, 0, {
+          id: dbId,
+          type: "child_database",
+          block: {},
+        });
+        children.set(t.pageId, list);
+        return { id: id("view"), databaseId: dbId };
+      }
+      return { id: id("view"), databaseId: null };
     },
+    setPageLook: async () => {
+      writes.push("setPageLook");
+    },
+    getPropertyIds: async () => ({ Name: "prop-Name", Status: "prop-Status", Stage: "prop-Stage" }),
     listChildren: async (blockId) =>
       (children.get(blockId) ?? []).map((c) => ({ id: c.id, type: c.type })),
     appendChildren: async (blockId, blocks, after) => {

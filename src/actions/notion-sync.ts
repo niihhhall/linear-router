@@ -21,14 +21,18 @@ import type { HubIssue } from "../domain/mapping.js";
 import { paragraph } from "../domain/notion-blocks.js";
 import {
   boardViewConfiguration,
+  callout,
   cardBody,
   cardProperties,
+  chartWidgets,
   clientSummary,
   columnOf,
   contentHash,
+  DASHBOARD_COVER,
   DASHBOARD_INTRO,
   type DashboardInput,
   dashboardBlocks,
+  extraBoardTabs,
   REMOVED_CARD_NOTE,
   removedCardProperties,
   workItemsSchema,
@@ -59,6 +63,8 @@ interface DashboardState {
   introId: string;
   databaseId: string;
   dataSourceId: string;
+  /** The charts block (a linked database with the Overview dashboard view); empty before the design. */
+  chartsDbId: string;
   summaryHash: string | null;
 }
 
@@ -72,6 +78,7 @@ const readState = (m: EntityMapping): DashboardState | null => {
     introId: s("introId"),
     databaseId: s("databaseId"),
     dataSourceId: s("dataSourceId"),
+    chartsDbId: s("chartsDbId"),
     summaryHash: s("summaryHash") || null,
   };
 };
@@ -100,7 +107,14 @@ export async function ensureDashboard(
   const known = mapping ? readState(mapping) : null;
   if (mapping && known) {
     const page = await notion.port.getPage(known.pageId);
-    if (page && !page.gone) return { state: known, writes: 0 };
+    if (page && !page.gone) {
+      if (known.chartsDbId) return { state: known, writes: 0 };
+      // A dashboard made before the design: add cover, charts and tabs in place.
+      const ids = await notion.port.getPropertyIds(known.dataSourceId);
+      const state = await addDesign(link, notion, deps, known, ids, jobId);
+      await saveState(link, deps, mapping, state);
+      return { state, writes: 1 };
+    }
     deps.log.warn("notion.dashboard_gone", { linkId: link.id });
   }
   const project = await deps.ports
@@ -111,7 +125,8 @@ export async function ensureDashboard(
     parent: { pageId: notion.parentPageId },
     properties: { title: { title: [{ type: "text", text: { content: title } }] } },
     icon: "📊",
-    children: [paragraph(DASHBOARD_INTRO, { color: "gray" })],
+    coverUrl: DASHBOARD_COVER,
+    children: [callout("✨", DASHBOARD_INTRO, "gray_background")],
   });
   await logStep(deps, link, jobId, "notion.page.create");
   const intro = (await notion.port.listChildren(page.id))[0];
@@ -123,33 +138,91 @@ export async function ensureDashboard(
   });
   await logStep(deps, link, jobId, "notion.database.create");
   await notion.port.createView({
-    databaseId: db.databaseId,
+    target: { databaseId: db.databaseId, first: true },
     dataSourceId: db.dataSourceId,
     name: "Board",
+    type: "board",
     configuration: boardViewConfiguration(db.propertyIds),
   });
   await logStep(deps, link, jobId, "notion.view.create");
-  const state: DashboardState = {
+  const base: DashboardState = {
     pageId: page.id,
     url: page.url,
     introId: intro.id,
     databaseId: db.databaseId,
     dataSourceId: db.dataSourceId,
+    chartsDbId: "",
     summaryHash: null,
   };
-  await store.saveMapping({
-    linkId: link.id,
-    entity: "notion_dashboard",
-    hubId: link.hubProjectId,
-    clientId: page.id,
-    lastHash: null,
-    lastWrittenAt: (deps.now ?? (() => new Date()))(),
-    lastWrittenSide: "client",
-    lastFields: { ...state },
-  });
+  const state = await addDesign(link, notion, deps, base, db.propertyIds, jobId, false);
+  await saveState(link, deps, null, state);
   // Cards of an old (trashed) dashboard are made again: their mapping holds the old data source.
   deps.log.info("notion.dashboard_created", { linkId: link.id });
-  return { state, writes: 3 };
+  return { state, writes: 4 };
+}
+
+/**
+ * The premium layout pieces: page cover, extra work board tabs (by stage, all tasks, calendar),
+ * and the charts block right after the intro (Overview dashboard with number, donut, column and
+ * bar charts over the work board).
+ */
+async function addDesign(
+  link: Link,
+  notion: NotionDeps,
+  deps: SyncDeps,
+  state: DashboardState,
+  ids: Record<string, string>,
+  jobId: string | undefined,
+  setCover = true,
+): Promise<DashboardState> {
+  const { port } = notion;
+  if (setCover) await port.setPageLook(state.pageId, { icon: "📊", coverUrl: DASHBOARD_COVER });
+  for (const tab of extraBoardTabs(ids)) {
+    await port.createView({
+      target: { databaseId: state.databaseId },
+      dataSourceId: state.dataSourceId,
+      ...tab,
+    });
+  }
+  const charts = await port.createView({
+    target: { pageId: state.pageId, afterBlockId: state.introId },
+    dataSourceId: state.dataSourceId,
+    name: "Overview",
+    type: "dashboard",
+  });
+  for (const w of chartWidgets(ids)) {
+    await port.createView({
+      target: { dashboardViewId: charts.id },
+      dataSourceId: state.dataSourceId,
+      ...w,
+    });
+  }
+  await logStep(deps, link, jobId, "notion.design.create");
+  if (!charts.databaseId) throw new GuardrailError("Notion did not return the charts block id");
+  return { ...state, chartsDbId: charts.databaseId, summaryHash: null };
+}
+
+async function saveState(
+  link: Link,
+  deps: SyncDeps,
+  mapping: EntityMapping | null,
+  state: DashboardState,
+): Promise<void> {
+  const now = (deps.now ?? (() => new Date()))();
+  await deps.store.saveMapping(
+    mapping
+      ? { ...mapping, lastWrittenAt: now, lastFields: { ...state } }
+      : {
+          linkId: link.id,
+          entity: "notion_dashboard",
+          hubId: link.hubProjectId,
+          clientId: state.pageId,
+          lastHash: null,
+          lastWrittenAt: now,
+          lastWrittenSide: "client",
+          lastFields: { ...state },
+        },
+  );
 }
 
 /** Rewrites the inside of a page the router owns: trash its blocks, then write the new ones. */
@@ -206,8 +279,9 @@ export async function syncNotionIssue(
       body: (await linkTextFor(c.body, "hub", link, deps)) ?? "",
     });
   }
-  const props = cardProperties(cardOf(issue, description, linearUrl));
-  const body = cardBody({ description, comments, linearUrl });
+  const card = cardOf(issue, description, linearUrl);
+  const props = cardProperties(card);
+  const body = cardBody({ description, comments, linearUrl, summary: card.summary });
   const hash = contentHash({ props, body });
   const sameDashboard = mapping?.lastFields?.dataSourceId === state.dataSourceId;
   if (mapping && sameDashboard && mapping.lastHash === hash) return done("unchanged", setup);
@@ -347,17 +421,18 @@ export async function refreshNotionDashboard(
         .at(-1) ?? null,
   };
   const blocks = dashboardBlocks(summary);
-  const hash = contentHash(blocks);
+  const hash = contentHash({ layout: 2, blocks });
   if (state.summaryHash === hash) {
     log.info("notion.dashboard", { linkId: link.id, outcome: "unchanged", writes: setup });
     return { outcome: setup > 0 ? "created" : "unchanged", writes: setup };
   }
-  // Rewrite the router's own sections between the intro and the work board.
+  // Rewrite the router's own blocks: everything but the intro and the two databases (charts, board).
   for (const b of await notion.port.listChildren(state.pageId)) {
     if (b.id === state.introId || b.type === "child_database") continue;
     await notion.port.trashBlock(b.id);
   }
-  await notion.port.appendChildren(state.pageId, blocks, state.introId);
+  await notion.port.appendChildren(state.pageId, blocks.top, state.introId);
+  await notion.port.appendChildren(state.pageId, blocks.sections, state.chartsDbId);
   await logStep(deps, link, input.jobId, "notion.dashboard.update");
   const mapping = await store.findMappingByHubId(link.id, "notion_dashboard", link.hubProjectId);
   if (mapping) {
