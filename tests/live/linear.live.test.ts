@@ -71,6 +71,7 @@ describe("live: Linear viewer per workspace", () => {
     if (!project) return;
     const details = await port.getProjectDetails(project.id);
     expect(details?.status.type).toBeTruthy();
+    expect(details && "targetDate" in details).toBe(true);
     const first = (await port.listProjectIssues(project.id))[0];
     if (first) {
       const issue = await port.getIssue(first.id);
@@ -79,6 +80,9 @@ describe("live: Linear viewer per workspace", () => {
       expect(Array.isArray(await port.listIssueLinks(first.id))).toBe(true);
       expect(await port.listIssueLinks("00000000-0000-4000-8000-000000000000")).toEqual([]);
       expect(Array.isArray(await port.listIssueRelations(first.id))).toBe(true);
+      expect(Array.isArray(await port.listIssueComments(first.id))).toBe(true);
+      expect(issue && "milestoneName" in issue).toBe(true);
+      expect("milestoneName" in first).toBe(true);
       expect(await port.listIssueRelations("00000000-0000-4000-8000-000000000000")).toEqual([]);
     }
     console.log(

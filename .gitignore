@@ -10,3 +10,6 @@ coverage/
 data/
 .kiro/settings/
 *.log
+
+# Third-party Notion dashboard skill: local reference only (has en/em dashes, not used by code).
+.kiro/skills/notion-dashboard/

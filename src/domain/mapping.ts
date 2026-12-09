@@ -28,6 +28,8 @@ export interface HubIssue {
   assigneeEmail: string | null;
   parentId: string | null;
   projectId: string | null;
+  /** The issue's project milestone name (client dashboards). Set by the Linear service. */
+  milestoneName?: string | null;
   /** The issue's team. Set by the Linear service; needed to pick a state when writing back (T11). */
   teamId?: string;
   /** The issue's cycle (T23). Set by the Linear service; null when in no cycle. */

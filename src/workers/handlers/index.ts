@@ -12,12 +12,13 @@ import {
   hubIssueHandler,
   hubProjectHandler,
 } from "./hub-out.js";
-// Lane 1 imports end.
-// Lane 2 imports (T22, T23) below this line.
-import { clientDocumentHandler, clientProjectHandler, hubDocumentHandler } from "./phase2.js";
 // Lane 3 imports end.
 // Lane 4 imports (T16 to T21) below this line.
 // Lane 4 imports end.
+import { notionDashboardHandler, notionIssueHandler } from "./notion.js";
+// Lane 1 imports end.
+// Lane 2 imports (T22, T23) below this line.
+import { clientDocumentHandler, clientProjectHandler, hubDocumentHandler } from "./phase2.js";
 import { hubProjectUpdateHandler } from "./project-updates.js";
 // Lane 2 imports end.
 // Lane 3 imports (T13 to T15) below this line.
@@ -45,4 +46,7 @@ export const JOB_HANDLERS: readonly JobHandlerSpec[] = [
   // Lane 4 end.
   // Project updates (2026-12-06).
   hubProjectUpdateHandler,
+  // Client dashboards in Notion (2026-12-09).
+  notionIssueHandler,
+  notionDashboardHandler,
 ];

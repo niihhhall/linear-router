@@ -40,6 +40,7 @@ import {
 import { planFields } from "../domain/two-way.js";
 import { checkWriteCaps } from "./caps.js";
 import { linkTextFor } from "./link-text.js";
+import { queueNotion } from "./notion-queue.js";
 import type { SyncDeps } from "./sync-issue.js";
 
 /** Router job (from MCP `resync`, T14) that runs `syncProject` from the hub for one link. */
@@ -89,6 +90,7 @@ export async function syncProject(input: SyncProjectInput, deps: SyncDeps): Prom
   if (link.status !== "active" || link.clientProjectId === null) {
     return { outcome: "skipped_not_linked", writes: 0 };
   }
+  await queueNotion(deps, link.id); // project status, dates and stages show on the dashboard
   const clientProjectId = link.clientProjectId;
   registry.assertWriteAllowed(link.clientSlug); // test mode before any read or write (R19)
   const hubSlug = registry.hub().slug;

@@ -35,7 +35,7 @@ inclusion: always
 8. JSON logs with workspace slug, link id, entity id and step. Never log issue text, comment text or keys.
 9. Respect Linear rate limits: read the rate limit headers, back off with jitter, never hardcode a limit.
 10. One unit test per action, written first. Tests that call real Linear are marked `live` and never run in CI.
-11. Every failure has a class (AuthError, ConfigError, SignatureError, LinearError, RateLimitError, MappingError, GuardrailError). Each class has one fix line, used in alerts and `docs/troubleshooting.md`.
+11. Every failure has a class (AuthError, ConfigError, SignatureError, LinearError, RateLimitError, MappingError, GuardrailError, NotionError). Each class has one fix line, used in alerts and `docs/troubleshooting.md`.
 
 ## Commands
 - Install: `pnpm install`

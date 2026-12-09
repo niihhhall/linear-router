@@ -27,3 +27,4 @@ The worker runs a catch-up every 15 minutes (`reconcile.done` in its log). It fi
 | MappingError | No matching state, team or field | Add the missing state or label in the client team, then `resync` |
 | GuardrailError | Cap, privacy or test mode stopped a write | Read the log line; raise the cap only with operator yes |
 | LinearError | Other Linear API error | Read the log line and retry with `resync` |
+| NotionError | Notion API error on a client dashboard | Check `NOTION_TOKEN` and that the dashboard parent page is shared with the integration, then `resync` |

@@ -21,6 +21,7 @@ import { GuardrailError } from "../domain/errors.js";
 import { hasLabel } from "../domain/link-plan.js";
 import { checkWriteCaps } from "./caps.js";
 import { linkTextFor } from "./link-text.js";
+import { queueNotion } from "./notion-queue.js";
 import { CANCELED_HASH, HUB_CLOSED_HASH, type SyncDeps } from "./sync-issue.js";
 
 export interface SyncCommentInput {
@@ -62,6 +63,7 @@ export async function syncCommentOut(
   const link = await store.findLiveLinkByHubProject(issue.projectId);
   if (link?.status !== "active") return { outcome: "skipped_not_linked", writes: 0 };
   registry.assertWriteAllowed(link.clientSlug); // test mode before any write (R19)
+  await queueNotion(deps, link.id, issue.id); // the card shows comments (client dashboard)
 
   if (hasLabel(issue.labelNames, guardrails.internalLabel))
     return { outcome: "skipped_internal", writes: 0 };
@@ -157,6 +159,9 @@ export async function syncCommentBack(
   const link = await store.getLink(input.linkId);
   if (!link) throw new GuardrailError(`link ${input.linkId} does not exist`);
   if (link.status !== "active") return { outcome: "skipped_not_linked", writes: 0 };
+  // A client comment copied into the hub shows on the card (client dashboard).
+  const mirror = await store.findMappingByClientId(link.id, "issue", input.clientIssueId);
+  await queueNotion(deps, link.id, mirror?.hubId);
   const hubSlug = registry.hub().slug;
   const hubPort = ports.forWorkspace(hubSlug);
   const clientPort = ports.forWorkspace(link.clientSlug);

@@ -35,6 +35,8 @@ export interface LinearIssueSummary {
   stateType: string;
   labelNames: string[];
   updatedAt: string;
+  /** The issue's project milestone; left out when the read did not ask for it. */
+  milestoneName?: string | null;
 }
 
 export interface LinearTeam {
@@ -74,6 +76,8 @@ export interface LinearPort {
 
   /** One comment with its issue and author; null when it was deleted. */
   getComment(commentId: string): Promise<LinearComment | null>;
+  /** Up to 50 comments of one issue, oldest first (client dashboards). */
+  listIssueComments(issueId: string): Promise<LinearComment[]>;
   /** Write. Blocked by test mode for workspaces without `test: true` (R19). */
   updateComment(commentId: string, body: string): Promise<void>;
 
@@ -155,6 +159,9 @@ export interface ProjectDetails {
   content: string | null;
   status: { id: string; name: string; type: string };
   updatedAt: string;
+  /** `YYYY-MM-DD`, when set. Read only (client dashboards). */
+  targetDate?: string | null;
+  startDate?: string | null;
   milestones: LinearMilestone[];
 }
 
@@ -211,6 +218,8 @@ export interface LinearComment {
   issueId: string;
   authorName: string | null;
   updatedAt: string;
+  /** Set by `listIssueComments`. */
+  createdAt?: string;
 }
 
 export type IssueCreateInput = IssueWrite & { teamId: string; projectId: string };

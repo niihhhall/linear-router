@@ -11,6 +11,7 @@ import type { Link, Side } from "../adapters/store-port.js";
 import {
   type IdentifierMap,
   type IssueRef,
+  issueSlug,
   linkedIdentifiers,
   rewriteIssueLinks,
 } from "../domain/issue-links.js";
@@ -56,6 +57,17 @@ export async function linkTextFor(
     map.set(ident, other ? { identifier: other.identifier, title: other.title } : null);
   }
   return rewriteIssueLinks(text, fromKey, toKey, map as IdentifierMap);
+}
+
+/** The Linear address of an issue in workspace `slug`, with its title slug. */
+export async function issueUrlIn(
+  deps: SyncDeps,
+  slug: string,
+  issue: { identifier: string; title: string },
+): Promise<string> {
+  const key = await urlKeyOf(deps, slug);
+  const s = issueSlug(issue.title);
+  return `https://linear.app/${key}/issue/${issue.identifier}${s ? `/${s}` : ""}`;
 }
 
 /** For tests: forget the cached url keys. */

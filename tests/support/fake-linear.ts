@@ -175,6 +175,12 @@ export function fakeLinear(world: Record<string, FakeWorkspace>): FakeLinear {
         return { id };
       },
       getComment: async (id) => structuredClone(ws.comments?.[id] ?? null),
+      listIssueComments: async (issueId) =>
+        structuredClone(
+          Object.values(ws.comments ?? {})
+            .filter((c) => c.issueId === issueId)
+            .sort((a, b) => (a.createdAt ?? a.updatedAt).localeCompare(b.createdAt ?? b.updatedAt)),
+        ),
       updateComment: async (id, body) => {
         maybeFail("updateComment");
         writes.push({ slug, kind: "updateComment", id, body });

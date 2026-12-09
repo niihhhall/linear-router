@@ -83,7 +83,9 @@ export type EntityKind =
   | "document"
   | "cycle"
   | "project"
-  | "project_update";
+  | "project_update"
+  | "notion_dashboard"
+  | "notion_issue";
 
 export interface EntityMapping {
   linkId: string;

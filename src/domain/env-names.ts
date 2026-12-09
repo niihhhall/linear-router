@@ -9,6 +9,9 @@ export const STATIC_ENV_NAMES = [
   "ROUTER_TEST_MODE",
   "MCP_BEARER_TOKEN",
   "ALERT_WEBHOOK_URL",
+  // Client dashboards in Notion (Markeye to Notion only). Both empty: Notion sync is off.
+  "NOTION_TOKEN",
+  "NOTION_PARENT_PAGE_URL",
 ] as const;
 
 export type StaticEnvName = (typeof STATIC_ENV_NAMES)[number];

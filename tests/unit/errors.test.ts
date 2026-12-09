@@ -8,6 +8,7 @@ import {
   GuardrailError,
   LinearError,
   MappingError,
+  NotionError,
   RateLimitError,
   RouterError,
   SignatureError,
@@ -22,6 +23,7 @@ describe("error classes", () => {
         "GuardrailError",
         "LinearError",
         "MappingError",
+        "NotionError",
         "RateLimitError",
         "SignatureError",
       ].sort(),
@@ -37,6 +39,7 @@ describe("error classes", () => {
       new MappingError("x"),
       new RateLimitError("x"),
       new SignatureError("x"),
+      new NotionError("x"),
     ];
     for (const err of made) {
       expect(err).toBeInstanceOf(RouterError);

@@ -73,12 +73,12 @@ const PROJECT_BY_ID = `query RouterProject($id: ID!) { projects(filter: { id: { 
 const PROJECT_LIST = `query RouterProjectList { projects(first: 100) { nodes { ${PROJECT_FIELDS} } } }`;
 const PROJECTS_BY_NAME = `query RouterProjectsByName($name: String!) { projects(filter: { name: { eq: $name } }, first: 10) { nodes { ${PROJECT_FIELDS} } } }`;
 const PROJECT_ISSUES =
-  "query RouterProjectIssues($id: ID!, $after: String) { projects(filter: { id: { eq: $id } }, first: 1) { nodes { issues(first: 100, after: $after) { nodes { id identifier title updatedAt state { type } labels(first: 20) { nodes { name } } } pageInfo { hasNextPage endCursor } } } } }";
+  "query RouterProjectIssues($id: ID!, $after: String) { projects(filter: { id: { eq: $id } }, first: 1) { nodes { issues(first: 100, after: $after) { nodes { id identifier title updatedAt state { type } projectMilestone { name } labels(first: 20) { nodes { name } } } pageInfo { hasNextPage endCursor } } } } }";
 const TEAMS = "query RouterTeams { teams(first: 100) { nodes { id key name } } }";
 const PROJECT_CREATE = `mutation RouterProjectCreate($name: String!, $teamIds: [String!]!) { projectCreate(input: { name: $name, teamIds: $teamIds }) { success project { ${PROJECT_FIELDS} } } }`;
 
 const ISSUE_BY_ID =
-  "query RouterIssue($id: ID!) { issues(filter: { id: { eq: $id } }, includeArchived: true, first: 1) { nodes { id identifier title description priority estimate dueDate updatedAt archivedAt trashed state { name type } team { id } cycle { id name number startsAt endsAt } project { id } parent { id } assignee { email } labels(first: 50) { nodes { name } } } } }";
+  "query RouterIssue($id: ID!) { issues(filter: { id: { eq: $id } }, includeArchived: true, first: 1) { nodes { id identifier title description priority estimate dueDate updatedAt archivedAt trashed state { name type } team { id } cycle { id name number startsAt endsAt } project { id } projectMilestone { name } parent { id } assignee { email } labels(first: 50) { nodes { name } } } } }";
 const TEAM_CONTEXT =
   "query RouterTeamContext($id: ID!) { teams(filter: { id: { eq: $id } }, first: 1) { nodes { issueEstimationType states(first: 100) { nodes { id name type position } } } } }";
 const TEAM_LABELS =
@@ -112,10 +112,26 @@ const CommentData = z.object({
   }),
 });
 const CommentUpdateData = z.object({ commentUpdate: z.object({ success: z.boolean() }) });
+// Client dashboards: the newest comments of one issue.
+const ISSUE_COMMENTS =
+  "query RouterIssueComments($id: ID!) { comments(filter: { issue: { id: { eq: $id } } }, orderBy: createdAt, first: 50) { nodes { id body createdAt updatedAt user { name } } } }";
+const IssueCommentsData = z.object({
+  comments: z.object({
+    nodes: z.array(
+      z.object({
+        id: z.string().min(1),
+        body: z.string(),
+        createdAt: z.string(),
+        updatedAt: z.string(),
+        user: z.object({ name: z.string() }).nullable(),
+      }),
+    ),
+  }),
+});
 
 // Phase 2 (T12, T22, T23).
 const PROJECT_DETAILS =
-  "query RouterProjectDetails($id: ID!) { projects(filter: { id: { eq: $id } }, first: 1) { nodes { id name description content updatedAt status { id name type } labels(first: 50) { nodes { name } } projectMilestones(first: 100) { nodes { id name description targetDate updatedAt } } } } }";
+  "query RouterProjectDetails($id: ID!) { projects(filter: { id: { eq: $id } }, first: 1) { nodes { id name description content updatedAt targetDate startDate status { id name type } labels(first: 50) { nodes { name } } projectMilestones(first: 100) { nodes { id name description targetDate updatedAt } } } } }";
 const PROJECT_STATUSES =
   "query RouterProjectStatuses { projectStatuses(first: 50) { nodes { id name type position } } }";
 const PROJECT_UPDATE =
@@ -240,6 +256,8 @@ const ProjectDetailsData = z.object({
         description: z.string(),
         content: z.string().nullable(),
         updatedAt: z.string(),
+        targetDate: z.string().nullish(),
+        startDate: z.string().nullish(),
         status: z.object({ id: z.string(), name: z.string(), type: z.string() }),
         labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
         projectMilestones: z.object({
@@ -337,6 +355,7 @@ const IssueData = z.object({
           })
           .nullish(),
         project: z.object({ id: z.string() }).nullable(),
+        projectMilestone: z.object({ name: z.string() }).nullish(),
         parent: z.object({ id: z.string() }).nullable(),
         assignee: z.object({ email: z.string().nullable() }).nullable(),
         labels: z.object({ nodes: z.array(z.object({ name: z.string() })) }),
@@ -417,6 +436,7 @@ const IssuesPage = z.object({
               title: z.string(),
               updatedAt: z.string(),
               state: z.object({ type: z.string() }),
+              projectMilestone: z.object({ name: z.string() }).nullish(),
               labels: Names,
             }),
           ),
@@ -765,6 +785,9 @@ export function createLinearPorts(
               stateType: n.state.type,
               labelNames: n.labels.nodes.map((l) => l.name),
               updatedAt: n.updatedAt,
+              ...(n.projectMilestone !== undefined
+                ? { milestoneName: n.projectMilestone?.name ?? null }
+                : {}),
             });
           }
           if (issues.length > maxIssues) {
@@ -821,6 +844,9 @@ export function createLinearPorts(
             assigneeEmail: n.assignee?.email ?? null,
             parentId: n.parent?.id ?? null,
             projectId: n.project?.id ?? null,
+            ...(n.projectMilestone !== undefined
+              ? { milestoneName: n.projectMilestone?.name ?? null }
+              : {}),
             ...(n.team ? { teamId: n.team.id } : {}),
             ...(n.cycle !== undefined ? { cycle: n.cycle } : {}),
             updatedAt: n.updatedAt,
@@ -929,6 +955,25 @@ export function createLinearPorts(
         );
       },
 
+      listIssueComments: (issueId) =>
+        run("issue.comments", async (): Promise<LinearComment[]> => {
+          const nodes = read(
+            IssueCommentsData,
+            await graphql(ISSUE_COMMENTS, { id: issueId }),
+            "issue.comments",
+          ).comments.nodes;
+          return nodes
+            .map((n) => ({
+              id: n.id,
+              body: n.body,
+              issueId,
+              authorName: n.user?.name ?? null,
+              updatedAt: n.updatedAt,
+              createdAt: n.createdAt,
+            }))
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        }),
+
       getComment: (commentId) =>
         run("comment.get", async (): Promise<LinearComment | null> => {
           const n = read(
@@ -983,6 +1028,8 @@ export function createLinearPorts(
             content: n.content,
             status: n.status,
             updatedAt: n.updatedAt,
+            ...(n.targetDate !== undefined ? { targetDate: n.targetDate } : {}),
+            ...(n.startDate !== undefined ? { startDate: n.startDate } : {}),
             milestones: n.projectMilestones.nodes,
           };
         }),

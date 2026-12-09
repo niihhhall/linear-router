@@ -14,6 +14,7 @@
 
 import type { IssueUpdateInput, LinearPort, LinearPorts } from "../adapters/linear-port.js";
 import type { LogPort } from "../adapters/log-port.js";
+import type { NotionPort } from "../adapters/notion-port.js";
 import type { EntityMapping, Link, StorePort } from "../adapters/store-port.js";
 import { commitLinksToAdd } from "../domain/commit-links.js";
 import { matchCycle } from "../domain/cycles.js";
@@ -44,6 +45,7 @@ import {
 } from "../domain/two-way.js";
 import { checkWriteCaps } from "./caps.js";
 import { linkTextFor } from "./link-text.js";
+import { queueNotion } from "./notion-queue.js";
 
 export interface SyncDeps {
   registry: Registry;
@@ -52,6 +54,14 @@ export interface SyncDeps {
   guardrails: Guardrails;
   log: LogPort;
   now?: () => Date;
+  /** Client dashboards in Notion. Left out: Notion sync is off (no jobs are queued). */
+  notion?: NotionDeps;
+}
+
+/** Notion target of the client dashboards: the port and the page the dashboards live under. */
+export interface NotionDeps {
+  port: NotionPort;
+  parentPageId: string;
 }
 
 export interface SyncIssueInput {
@@ -152,6 +162,10 @@ const stateOf = (ctx: ClientContext, stateId: string): { name: string; type: str
 
 export async function syncIssueOut(input: SyncIssueInput, deps: SyncDeps): Promise<SyncResult> {
   const result = await syncIssueOutCore(input, deps);
+  // Every hub issue change also reaches the client dashboard (Notion), internal ones as removed.
+  if (result.outcome !== "skipped_not_linked") {
+    await queueNotion(deps, input.linkId, input.hubIssueId);
+  }
   const shared = ["created", "updated", "unchanged"].includes(result.outcome);
   if (shared && result.clientIssueId) {
     const added =
@@ -352,6 +366,16 @@ export async function syncIssueBack(
   input: SyncIssueBackInput,
   deps: SyncDeps,
 ): Promise<SyncResult> {
+  const result = await syncIssueBackCore(input, deps);
+  // A client change written into the hub is a hub change too: refresh its dashboard card.
+  if (result.writes > 0) {
+    const m = await deps.store.findMappingByClientId(input.linkId, "issue", input.clientIssueId);
+    await queueNotion(deps, input.linkId, m?.hubId);
+  }
+  return result;
+}
+
+async function syncIssueBackCore(input: SyncIssueBackInput, deps: SyncDeps): Promise<SyncResult> {
   const link = await deps.store.getLink(input.linkId);
   if (!link) throw new GuardrailError(`link ${input.linkId} does not exist`);
   const c = makeCtx(link, deps, input.jobId);

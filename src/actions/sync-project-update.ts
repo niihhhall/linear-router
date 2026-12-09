@@ -24,6 +24,7 @@ import {
 } from "../domain/project-updates.js";
 import { checkWriteCaps } from "./caps.js";
 import { linkTextFor } from "./link-text.js";
+import { queueNotion } from "./notion-queue.js";
 import type { SyncDeps } from "./sync-issue.js";
 
 export interface SyncProjectUpdateInput {
@@ -94,6 +95,7 @@ async function syncOne(
     return { outcome: "skipped_not_linked", writes: 0 };
   }
   registry.assertWriteAllowed(link.clientSlug); // test mode before any read or write (R19)
+  await queueNotion(deps, link.id); // the latest update shows on the dashboard
   const clientPort = ports.forWorkspace(link.clientSlug);
   const clientProjectId = link.clientProjectId;
   const mapping = await store.findMappingByHubId(link.id, "project_update", hubUpdateId);

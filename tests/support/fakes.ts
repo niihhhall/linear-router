@@ -87,6 +87,7 @@ export function fakePorts(viewers: Record<string, LinearViewer | Error>): Linear
         createIssueLabel: unused,
         createComment: unused,
         getComment: unused,
+        listIssueComments: unused,
         updateComment: unused,
         getProjectDetails: unused,
         listProjectStatuses: unused,

@@ -13,6 +13,8 @@ export const FIX_LINES = {
   MappingError: "Add the missing state or label in the client team, then `resync`",
   GuardrailError: "Read the log line; raise the cap only with operator yes",
   LinearError: "Read the log line and retry with `resync`",
+  NotionError:
+    "Check `NOTION_TOKEN` and that the dashboard parent page is shared with the integration, then `resync`",
 } as const;
 
 export type ErrorCode = keyof typeof FIX_LINES;
@@ -49,3 +51,5 @@ export class MappingError extends defineError("MappingError") {}
 export class GuardrailError extends defineError("GuardrailError") {}
 /** Any other Linear API error. */
 export class LinearError extends defineError("LinearError") {}
+/** A Notion API error while writing a client dashboard. */
+export class NotionError extends defineError("NotionError") {}
