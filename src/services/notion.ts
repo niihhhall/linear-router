@@ -205,7 +205,7 @@ export function createNotionPort(options: NotionServiceOptions): NotionPort {
     },
 
     listChildren: async (blockId) => {
-      const out: { id: string; type: string }[] = [];
+      const out: { id: string; type: string; byBot: boolean }[] = [];
       let cursor: string | null = null;
       do {
         const q: string = cursor ? `&start_cursor=${encodeURIComponent(cursor)}` : "";
@@ -217,7 +217,11 @@ export function createNotionPort(options: NotionServiceOptions): NotionPort {
           ),
         );
         for (const b of (r.results ?? []) as Record<string, unknown>[]) {
-          out.push({ id: String(b.id), type: String(b.type) });
+          out.push({
+            id: String(b.id),
+            type: String(b.type),
+            byBot: obj(b.created_by).type === "bot",
+          });
         }
         cursor = r.has_more === true ? String(r.next_cursor ?? "") || null : null;
       } while (cursor);

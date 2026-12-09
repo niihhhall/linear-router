@@ -227,7 +227,8 @@ async function saveState(
 
 /** Rewrites the inside of a page the router owns: trash its blocks, then write the new ones. */
 async function replaceBody(port: NotionPort, pageId: string, blocks: ReturnType<typeof cardBody>) {
-  for (const b of await port.listChildren(pageId)) await port.trashBlock(b.id);
+  // Only the router's own blocks: a note a person added to the card stays.
+  for (const b of await port.listChildren(pageId)) if (b.byBot) await port.trashBlock(b.id);
   if (blocks.length > 0) await port.appendChildren(pageId, blocks);
 }
 
@@ -426,9 +427,10 @@ export async function refreshNotionDashboard(
     log.info("notion.dashboard", { linkId: link.id, outcome: "unchanged", writes: setup });
     return { outcome: setup > 0 ? "created" : "unchanged", writes: setup };
   }
-  // Rewrite the router's own blocks: everything but the intro and the two databases (charts, board).
+  // Rewrite the router's own blocks: all it created but the intro and the two databases. Blocks a
+  // person added to the page stay where they are.
   for (const b of await notion.port.listChildren(state.pageId)) {
-    if (b.id === state.introId || b.type === "child_database") continue;
+    if (!b.byBot || b.id === state.introId || b.type === "child_database") continue;
     await notion.port.trashBlock(b.id);
   }
   await notion.port.appendChildren(state.pageId, blocks.top, state.introId);

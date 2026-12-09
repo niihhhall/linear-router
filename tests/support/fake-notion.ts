@@ -12,7 +12,7 @@ export interface FakePage {
 export interface FakeNotion extends NotionPort {
   pages: Map<string, FakePage>;
   /** Children of a page or block, in order. */
-  children: Map<string, { id: string; type: string; block: NotionBlock }[]>;
+  children: Map<string, { id: string; type: string; block: NotionBlock; byPerson?: boolean }[]>;
   views: {
     databaseId: string;
     name: string;
@@ -30,7 +30,10 @@ export function fakeNotion(): FakeNotion {
     return `${p}-${n}`;
   };
   const pages = new Map<string, FakePage>();
-  const children = new Map<string, { id: string; type: string; block: NotionBlock }[]>();
+  const children = new Map<
+    string,
+    { id: string; type: string; block: NotionBlock; byPerson?: boolean }[]
+  >();
   const views: FakeNotion["views"] = [];
   const writes: string[] = [];
   const add = (parent: string, blocks: NotionBlock[], after?: string) => {
@@ -105,7 +108,11 @@ export function fakeNotion(): FakeNotion {
     },
     getPropertyIds: async () => ({ Name: "prop-Name", Status: "prop-Status", Stage: "prop-Stage" }),
     listChildren: async (blockId) =>
-      (children.get(blockId) ?? []).map((c) => ({ id: c.id, type: c.type })),
+      (children.get(blockId) ?? []).map((c) => ({
+        id: c.id,
+        type: c.type,
+        byBot: c.byPerson !== true,
+      })),
     appendChildren: async (blockId, blocks, after) => {
       writes.push("appendChildren");
       add(blockId, blocks, after);

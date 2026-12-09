@@ -62,8 +62,11 @@ export interface NotionPort {
     configuration?: Record<string, unknown>;
     filter?: Record<string, unknown>;
   }): Promise<{ id: string; databaseId: string | null }>;
-  /** Direct children of a block or page: ids and block types. */
-  listChildren(blockId: string): Promise<{ id: string; type: string }[]>;
+  /**
+   * Direct children of a block or page: ids, block types, and whether an integration (the router)
+   * created the block. Blocks a person added are never trashed by the router.
+   */
+  listChildren(blockId: string): Promise<{ id: string; type: string; byBot: boolean }[]>;
   /** Appends blocks (any number; sent in batches of 100), after `after` when given. */
   appendChildren(blockId: string, blocks: NotionBlock[], after?: string): Promise<void>;
   /** Moves one block to the Notion trash. Used only for blocks the router wrote itself. */

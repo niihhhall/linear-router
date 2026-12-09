@@ -265,6 +265,24 @@ describe("client dashboards in Notion (Markeye to Notion only)", () => {
     expect(notion.writes.length).toBe(before);
   });
 
+  it("keeps blocks a person added to the dashboard when it rebuilds", async () => {
+    await card("h1");
+    await refreshNotionDashboard({ linkId: link.id }, deps);
+    const dash = [...notion.pages.values()].find((p) => p.parent === "parent-page");
+    const blocks = notion.children.get(dash?.id ?? "") ?? [];
+    blocks.splice(1, 0, { id: "mine", type: "paragraph", block: {}, byPerson: true });
+    // Forget the summary hash so the router rebuilds its own blocks.
+    const m = await store.findMappingByHubId(link.id, "notion_dashboard", "hub-p1");
+    if (!m) throw new Error("test: no dashboard mapping");
+    await store.saveMapping({ ...m, lastFields: { ...m.lastFields, summaryHash: "old" } });
+    expect(await refreshNotionDashboard({ linkId: link.id }, deps)).toMatchObject({
+      outcome: "updated",
+    });
+    const after = notion.children.get(dash?.id ?? "") ?? [];
+    expect(after.some((b) => b.id === "mine")).toBe(true);
+    expect(after.filter((b) => b.type === "column_list")).toHaveLength(1);
+  });
+
   it("queues Notion jobs after a Linear sync, grouped per time slot", async () => {
     await syncIssueOut({ linkId: link.id, hubIssueId: "h1" }, deps);
     await syncIssueOut({ linkId: link.id, hubIssueId: "h1" }, deps);
